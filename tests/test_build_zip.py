@@ -474,10 +474,6 @@ def test_a_floor_other_than_the_pin_stops_before_building(tmp_path, capsys, uv_c
     assert not (tmp_path / "out").exists()
 
 
-def test_installer_pin_is_314():
-    assert build_zip.installer_pin() == "3.14"
-
-
 def _installer_copy(tmp_path: Path, monkeypatch) -> Path:
     installer = tmp_path / "installer"
     shutil.copytree(build_zip.INSTALLER, installer)

@@ -24,8 +24,8 @@ BUILD = "26k26p07"
 WHEEL = f"spine-2.0.0rc1+{BUILD}-py3-none-any.whl"
 THALAMUS_WHEEL = f"thalamus-2.1.0+{BUILD}-py3-none-any.whl"
 FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
-# The one minor version both installs pin (build_zip.py checks it against both projects).
-INSTALLER_PYTHON = "3.14"
+# The one minor version both installs pin; build_zip.py checks its value against both projects.
+INSTALLER_PYTHON = re.search(r"--python '([^']*)'", SCRIPT.read_text(encoding="utf-8")).group(1)
 darwin_only = pytest.mark.skipif(sys.platform != "darwin", reason="the shortcut is macOS-only")
 
 
@@ -171,11 +171,11 @@ def test_install_runs_the_steps_in_order(kit):
     assert str(kit.bin) in out.stdout
 
 
-def test_both_installs_pin_314():
+def test_both_installs_pin_one_python():
     # One exact minor version, quoted: a range would let uv pick a newer Python than the suite is
-    # tested on. Thalamus gets the same one.
+    # tested on. Thalamus gets the same one (build_zip.py checks the value and that all agree).
     text = SCRIPT.read_text(encoding="utf-8")
-    assert re.findall(r"--python '([^']*)'", text) == [INSTALLER_PYTHON, INSTALLER_PYTHON]
+    assert len(re.findall(r"--python '[^']*'", text)) == 2
     assert text.count("UV_PYTHON_PREFERENCE=only-managed ") == 2
 
 

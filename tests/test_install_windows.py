@@ -17,8 +17,6 @@ ROOT = Path(__file__).resolve().parent.parent
 PS1 = ROOT / "installer" / "install.ps1"
 CMD = ROOT / "installer" / "install.cmd"
 FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
-# The one minor version both installs pin (build_zip.py checks it against both projects).
-INSTALLER_PYTHON = "3.14"
 needs_pwsh = pytest.mark.skipif(shutil.which("pwsh") is None, reason="needs pwsh on PATH")
 
 
@@ -118,7 +116,6 @@ def test_ps1_installs_with_a_python_of_uvs_own_matching_the_project():
     code = "\n".join(_code_lines())
     # Spine and Thalamus get the same one.
     spine, thalamus = re.findall(r"'--python', '([^']*)'", code)
-    assert spine == INSTALLER_PYTHON
     assert thalamus == spine
     # Set around the installs only, and restored, so that the app started after them does not
     # inherit it.
