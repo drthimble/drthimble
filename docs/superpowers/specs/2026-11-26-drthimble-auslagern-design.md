@@ -79,7 +79,9 @@ drthimble/
    weiter `spine-app.exe`, die Beschreibung nennt den vollen Namen. Deinstallieren entfernt den
    Ordner `%LOCALAPPDATA%\drthimble`. `install.ps1` bleibt ASCII (der volle Name ist ASCII).
 7. **Begrüßung:** Installer-Ausgabe beginnt mit dem vollen Namen und der DrThimble-Version,
-   danach wie bisher „installing Spine … / Thalamus …“.
+   danach wie bisher „installing Spine … / Thalamus …“. Die Version setzt `build_zip.py` ein:
+   es ersetzt `{version}`, `{spine_version}` und `{thalamus_version}` in allen vier Textdateien
+   des Zips (bisher nur in `README.txt`). Die Info.plist trägt so DrThimbles Version.
 8. **Icons:** `icon/build_icons.py` (macOS, Chrome headless + iconutil, wie bisher) baut aus
    `icon/drthimble-logo.svg` `installer/drthimble.icns` und `installer/drthimble.ico`; beide
    werden committet und vom Zip mitgenommen.
