@@ -9,7 +9,8 @@ was taken over from knowledge-pipeline (Spine's repository) at `da6a659`.
 ## Installing
 
 Colleagues install Dr.Thimble from `DrThimble-<build>.zip`. It holds one folder,
-`DrThimble-<build>/`, with Spine's wheel, the wheel of Thalamus, `install.sh` with
+`DrThimble-<build>/`, with Spine's wheel, the wheel of Thalamus, the versions of the packages
+each of them locked (`spine-constraints.txt`, `thalamus-constraints.txt`), `install.sh` with
 `drthimble.icns` (macOS), `install.cmd` and `install.ps1` with `drthimble.ico` (Windows) and a
 short `README.txt`. Extract the whole zip first.
 
@@ -32,7 +33,8 @@ The script first names itself (the full name and the zip's build). It checks for
 fetches [uv](https://docs.astral.sh/uv/) when it is missing, quits a running Spine
 (`spine-app --quit`) and a running Thalamus (`thalamus app --quit`), installs each wheel into an
 environment of its own with a Python 3.14 that uv fetches and manages itself (it never uses a
-Python the machine has installed), makes the shortcut **Dr.Thimble** and starts Spine. From then
+Python the machine has installed) and exactly the package versions in its constraints file (every
+install of one zip gets the same packages), makes the shortcut **Dr.Thimble** and starts Spine. From then
 on, start Dr.Thimble with that shortcut; it opens Spine.
 
 - **macOS:** the shortcut is `~/Applications/DrThimble.app` (shown as Dr.Thimble; also in
@@ -109,17 +111,28 @@ be missing from the zip without a word. Unversioned files (`.idea/`, a stale `bu
 stop it and never get into the zip. A release that already carries a local version (`+`) stops
 it as well.
 
+Both checkouts must **commit their `uv.lock`**: installs are pinned to it, as Thalamus's
+container is with `uv sync --locked`. In each export the script checks with `uv lock --check`
+that the lock is up to date with that `pyproject.toml`, then exports the locked versions with
+`uv export --frozen --no-hashes --no-emit-project --no-default-groups` (Spine's with
+`--extra app`) into `spine-constraints.txt` and `thalamus-constraints.txt` in the zip; the
+installers pass them to `uv tool install -c`. A checkout without a committed `uv.lock`, or with
+one that is out of date, stops the script. To update the dependencies of a part, run
+`uv lock --upgrade` (or `uv lock --upgrade-package NAME`) in that part's repository, run its
+suite, commit `uv.lock`, then build a new zip.
+
 Before it builds anything, the script checks the Python pin: the floor of `requires-python`
 (`>=X.Y`) in both checkouts must be exactly the Python that `install.sh` and `install.ps1` pin
 (`3.14`), and the two installers must pin the same one. When Spine or Thalamus moves to another
 Python, the pin in both installers moves with it, or there is no zip.
 
 The script needs git and uv on `PATH`. It builds both wheels (`uv build`, in each export), puts
-them into the zip with the files of `installer/`, fills in the build and the releases (`{build}`,
+them and the constraints into the zip with the files of `installer/`, fills in the build and the releases (`{build}`,
 `{spine_version}` and `{thalamus_version}` in the scripts and `README.txt`; the releases without
 the build), sets the line endings of the scripts itself, and prints the zip's path. When a path
 is no checkout of its project, the pin does not match, a checkout has uncommitted changes or is
-no git checkout, git or uv is missing or a build fails, it says so in one line and stops with
+no git checkout, its `uv.lock` is not committed or out of date, git or uv is missing or an
+export or a build fails, it says so in one line and stops with
 rc 2; the out folder is then not touched.
 
 ## Icons
@@ -161,7 +174,11 @@ change to any of them on their side needs a change here:
 - **`spine-app` is a gui-script** (`[project.gui-scripts]`): on Windows `spine-app.exe` opens
   no console window, and `install.ps1` waits for it and reads its exit code with
   `Start-Process -Wait`, which only a GUI program needs.
-- **Extra** `spine[app]`: Spine's wheel is installed with it.
+- **Extra** `spine[app]`: Spine's wheel is installed with it, and its constraints are exported
+  with it.
+- **`uv.lock` committed** in both repositories and up to date with `pyproject.toml`
+  (`uv lock --check`); the installs get exactly its versions. Thalamus's dependency groups (`dev`)
+  stay out of the constraints.
 - **`spine-app --quit`:** rc 0 when Spine has stopped or was not running; rc 2 when it did not
   stop or its instance could not be read (the installer stops); any other rc means `spine-app`
   itself did not run (the installer stops and names `uv tool uninstall spine`).

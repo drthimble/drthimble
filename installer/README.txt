@@ -2,8 +2,10 @@ Dr.Thimble build {build}: Dr. Thaddeus C. Thimble's Marvellous Remembering Engin
 
 This folder installs Spine {spine_version}, the local app (spine-*.whl), and
 Thalamus {thalamus_version} (thalamus-*.whl) on your computer, with the
-scripts that install both. Extract the zip first; the scripts need the wheels
-next to them. The numbers after Spine and Thalamus are their releases; the
+scripts that install both. spine-constraints.txt and thalamus-constraints.txt
+hold the versions of the packages both were tested with; the scripts install
+exactly those. Extract the zip first; the scripts need these files next to
+them. The numbers after Spine and Thalamus are their releases; the
 build {build} is the time this zip was made (year, month a-l, day, hour a-x for
 0-23, minute) and is also part of both wheels' names.
 

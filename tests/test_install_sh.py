@@ -23,6 +23,7 @@ ICNS = ROOT / "installer" / "drthimble.icns"
 BUILD = "26k26p07"
 WHEEL = f"spine-2.0.0rc1+{BUILD}-py3-none-any.whl"
 THALAMUS_WHEEL = f"thalamus-2.1.0+{BUILD}-py3-none-any.whl"
+CONSTRAINTS = ["spine-constraints.txt", "thalamus-constraints.txt"]
 FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 # The one minor version both installs pin; build_zip.py checks its value against both projects.
 INSTALLER_PYTHON = re.search(r"--python '([^']*)'", SCRIPT.read_text(encoding="utf-8")).group(1)
@@ -55,11 +56,15 @@ class Kit:
 
     @property
     def install_call(self) -> str:
-        return f"uv tool install --force --python {INSTALLER_PYTHON} {self.wheel}[app]"
+        # With the versions Spine locked (spine-constraints.txt, which build_zip.py puts into
+        # the zip).
+        return (f"uv tool install --force --python {INSTALLER_PYTHON} "
+                f"-c {self.zipdir / 'spine-constraints.txt'} {self.wheel}[app]")
 
     @property
     def thalamus_install_call(self) -> str:
-        return f"uv tool install --force --python {INSTALLER_PYTHON} {self.zipdir / THALAMUS_WHEEL}"
+        return (f"uv tool install --force --python {INSTALLER_PYTHON} "
+                f"-c {self.zipdir / 'thalamus-constraints.txt'} {self.zipdir / THALAMUS_WHEEL}")
 
     def run(self, *args: str, env: dict[str, str] | None = None, cwd: Path | None = None,
             script: str | None = None) -> subprocess.CompletedProcess:
@@ -103,6 +108,8 @@ def kit(tmp_path) -> Kit:
     shutil.copy(ICNS, zipdir / "drthimble.icns")
     (zipdir / WHEEL).write_bytes(b"")
     (zipdir / THALAMUS_WHEEL).write_bytes(b"")
+    for name in CONSTRAINTS:
+        (zipdir / name).write_bytes(b"")
 
     _write_stub(templates / "spine-app", """\
 printf '%s\\n' "spine-app${*:+ $*}" >> "$HOME/calls.log"
@@ -439,6 +446,16 @@ def test_thalamus_wheel_count(kit, wheels):
     assert out.returncode == 1
     assert out.stderr == (f"install.sh: found {len(wheels)} wheels (thalamus-*-py3-none-any.whl) "
                           f"in {kit.zipdir}, expected exactly one\n")
+    assert kit.calls() == []
+
+
+@pytest.mark.parametrize("name", CONSTRAINTS)
+def test_missing_constraints_stop_before_anything_changes(kit, name):
+    (kit.zipdir / name).unlink()
+    out = kit.run()
+    assert out.returncode == 1
+    assert out.stderr == (f"install.sh: {name} is missing in {kit.zipdir} "
+                          "(extract the whole zip)\n")
     assert kit.calls() == []
 
 

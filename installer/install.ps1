@@ -146,6 +146,17 @@ function Find-OneWheel([string]$Project) {
     $wheels[0]
 }
 
+# $Project-constraints.txt next to this script: the versions the project locked (uv.lock), which
+# build_zip.py exports into the zip; uv installs exactly those (-c), so that every install of one
+# zip gets the same packages. Checked before anything changes, like the wheels.
+function Get-Constraints([string]$Project) {
+    $constraints = Join-Path $PSScriptRoot ($Project + '-constraints.txt')
+    if (-not (Test-Path -LiteralPath $constraints -PathType Leaf)) {
+        Die "$Project-constraints.txt is missing in $PSScriptRoot (extract the whole zip)"
+    }
+    $constraints
+}
+
 function Find-Wheel {
     Find-OneWheel 'spine'
 }
@@ -333,6 +344,8 @@ function Install-DrThimble {
     $version = Get-WheelVersion $wheel
     $thalamusWheel = Find-ThalamusWheel
     $thalamusVersion = Get-WheelVersion $thalamusWheel
+    $constraints = Get-Constraints 'spine'
+    $thalamusConstraints = Get-Constraints 'thalamus'
     $icon = Find-Icon
     Assert-Git
     $lnk = Get-ShortcutPath
@@ -361,13 +374,13 @@ function Install-DrThimble {
     # fresh machine, for which a dependency may have no wheel yet. Thalamus goes into an
     # environment of its own, with the same Python; no Start menu entry and no start: it runs
     # when it is switched on in Spine's settings, or by hand (thalamus app --include
-    # <spine.toml> once, then thalamus app).
+    # <spine.toml> once, then thalamus app). -c: the versions each part locked (Get-Constraints).
     $savedPreference = $env:UV_PYTHON_PREFERENCE
     $env:UV_PYTHON_PREFERENCE = 'only-managed'
     try {
-        Invoke-Native "uv could not install $($wheel.FullName)" $uv @('tool', 'install', '--force', '--python', '3.14', ($wheel.FullName + '[app]')) $installHint
+        Invoke-Native "uv could not install $($wheel.FullName)" $uv @('tool', 'install', '--force', '--python', '3.14', '-c', $constraints, ($wheel.FullName + '[app]')) $installHint
         Say "installing Thalamus $thalamusVersion with uv"
-        Invoke-Native "uv could not install $($thalamusWheel.FullName)" $uv @('tool', 'install', '--force', '--python', '3.14', $thalamusWheel.FullName) $thalamusHint
+        Invoke-Native "uv could not install $($thalamusWheel.FullName)" $uv @('tool', 'install', '--force', '--python', '3.14', '-c', $thalamusConstraints, $thalamusWheel.FullName) $thalamusHint
     } finally {
         $env:UV_PYTHON_PREFERENCE = $savedPreference
     }

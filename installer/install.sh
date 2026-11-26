@@ -57,7 +57,9 @@ instance_dir() {
 
 # Sets found (absolute path) and found_version (its release) to the one wheel of the project $1
 # next to this script (find_wheel sets here): exactly one must lie there, so that an update never
-# installs a stale one by accident.
+# installs a stale one by accident. Sets found_constraints to $1-constraints.txt next to it: the
+# versions the project locked (uv.lock), which build_zip.py exports into the zip; uv installs
+# exactly those (-c), so that every install of one zip gets the same packages.
 find_one_wheel() {
     count=0
     for candidate in "$here/$1"-*-py3-none-any.whl; do
@@ -73,22 +75,28 @@ find_one_wheel() {
     # The release only: the wheel carries the build as a local version (+26k26p07), which the
     # greeting names already.
     found_version=${found_version%%+*}
+    found_constraints="$here/$1-constraints.txt"
+    [ -f "$found_constraints" ] ||
+        die "$1-constraints.txt is missing in $here (extract the whole zip)"
 }
 
-# Sets here, wheel and version: Spine's wheel.
+# Sets here, wheel, version and constraints: Spine's wheel and its constraints.
 find_wheel() {
     # CDPATH= keeps cd from searching CDPATH for a relative folder (and printing where it went).
     here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
     find_one_wheel spine
     wheel=$found
     version=$found_version
+    constraints=$found_constraints
 }
 
-# Sets thalamus_wheel and thalamus_version: the wheel of Thalamus, after find_wheel.
+# Sets thalamus_wheel, thalamus_version and thalamus_constraints: the wheel of Thalamus and its
+# constraints, after find_wheel.
 find_thalamus_wheel() {
     find_one_wheel thalamus
     thalamus_wheel=$found
     thalamus_version=$found_version
+    thalamus_constraints=$found_constraints
 }
 
 # On macOS /usr/bin/git is a placeholder until the Command Line Tools are installed: running it
@@ -187,17 +195,19 @@ install_app() {
     # requires-python refuses. The variable applies to this one call, not to the app.
     # Everyone gets the one minor version the suite is tested on (uv takes its newest patch):
     # requires-python is only a floor, and a range would let uv pick the newest Python on a
-    # fresh machine, for which a dependency may have no wheel yet.
-    UV_PYTHON_PREFERENCE=only-managed "$uv" tool install --force --python '3.14' "${wheel}[app]" ||
+    # fresh machine, for which a dependency may have no wheel yet. -c: the versions Spine locked
+    # (see find_one_wheel).
+    UV_PYTHON_PREFERENCE=only-managed "$uv" tool install --force --python '3.14' -c "$constraints" "${wheel}[app]" ||
         die "uv could not install $wheel"
 }
 
-# Thalamus goes into an environment of its own, with the same Python as Spine (see install_app).
+# Thalamus goes into an environment of its own, with the same Python as Spine and the versions
+# Thalamus locked (see install_app).
 # No shortcut and no start: it runs when it is switched on in Spine's settings, or by hand
 # (thalamus app --include <spine.toml> once, then thalamus app).
 install_thalamus() {
     say "installing Thalamus $thalamus_version with uv"
-    UV_PYTHON_PREFERENCE=only-managed "$uv" tool install --force --python '3.14' "$thalamus_wheel" ||
+    UV_PYTHON_PREFERENCE=only-managed "$uv" tool install --force --python '3.14' -c "$thalamus_constraints" "$thalamus_wheel" ||
         die "uv could not install $thalamus_wheel"
 }
 

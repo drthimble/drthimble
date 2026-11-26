@@ -149,6 +149,9 @@ def test_ps1_failed_install_points_to_quit_and_uninstall():
     [thalamus] = [line for line in installs if line.rstrip().endswith(" $thalamusHint")]
     assert "$wheel.FullName + '[app]'" in spine, spine
     assert "$thalamusWheel.FullName)" in thalamus, thalamus
+    # Each with the versions its part locked (the constraints build_zip.py puts into the zip).
+    assert "'-c', $constraints, ($wheel.FullName + '[app]')" in spine, spine
+    assert "'-c', $thalamusConstraints, $thalamusWheel.FullName)" in thalamus, thalamus
     # Thalamus's hint names Thalamus, not Spine.
     thalamus_hint = re.search(r'^\s*\$thalamusHint = "(.*)"$', code, re.MULTILINE).group(1)
     assert "Thalamus may still be running" in thalamus_hint
@@ -218,6 +221,19 @@ def test_ps1_checks_the_icon_before_anything_changes():
     assert install.index("$icon = Find-Icon") < install.index("Stop-RunningApp ")
     # Next to the wheel checks.
     assert install.index("Find-ThalamusWheel") < install.index("$icon = Find-Icon")
+
+
+def test_ps1_checks_the_constraints_before_anything_changes():
+    install = _function_body("Install-DrThimble")
+    assert (install.index("Find-ThalamusWheel")
+            < install.index("$constraints = Get-Constraints 'spine'"))
+    assert (install.index("$thalamusConstraints = Get-Constraints 'thalamus'")
+            < install.index("Stop-RunningApp "))
+    body = _function_body("Get-Constraints")
+    assert "Join-Path $PSScriptRoot ($Project + '-constraints.txt')" in body
+    assert "Test-Path -LiteralPath $constraints -PathType Leaf" in body
+    assert ('Die "$Project-constraints.txt is missing in $PSScriptRoot (extract the whole zip)"'
+            ) in body
 
 
 def test_ps1_uninstall_removes_the_icon_folder():
