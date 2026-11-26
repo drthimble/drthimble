@@ -1,6 +1,7 @@
-# Installs, updates or uninstalls Spine on Windows from the unpacked zip: the wheel next to this
-# script goes into its own environment with uv, and a Start menu entry Spine starts the app. The
-# wheel of Thalamus next to it goes into an environment of its own as well, without an entry.
+# Installs, updates or uninstalls Dr.Thimble (Spine and Thalamus) on Windows from the unpacked
+# zip: Spine's wheel next to this script goes into its own environment with uv, and a Start menu
+# entry DrThimble starts Spine's app. The wheel of Thalamus next to it goes into an environment of
+# its own as well, without an entry.
 # Start it with a double-click on install.cmd (next to this file), which runs
 #   powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 [-Uninstall | -Help]
 #
@@ -19,20 +20,25 @@ $ErrorActionPreference = 'Stop'
 $uvInstaller = 'https://astral.sh/uv/install.ps1'
 # Dr.Thimble's version; build_zip.py fills it in when it builds the zip.
 $drthimbleVersion = '{version}'
+$fullName = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 
+# $(...) around the version: "$name:" would read as a drive-qualified variable.
 function Show-Usage {
+    "Dr.Thimble $($drthimbleVersion): installs Spine and Thalamus."
+    ''
     @'
 usage: install.cmd [-Uninstall | -Help]
    or: powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 [-Uninstall | -Help]
 
 Without an argument, installs Spine and Thalamus from the wheels next to this script, or
 updates them: quits a running Spine and Thalamus, installs both wheels with uv (fetching uv
-first if it is missing), makes the Start menu entry Spine and starts Spine once. Thalamus runs
-when it is switched on in Spine's settings, or by hand with thalamus app --include <spine.toml>;
-after that (or once the switch has been on), thalamus app is enough.
+first if it is missing), makes the Start menu entry DrThimble (it opens Spine) and starts Spine
+once. Thalamus runs when it is switched on in Spine's settings, or by hand with
+thalamus app --include <spine.toml>; after that (or once the switch has been on),
+thalamus app is enough.
 
-  -Uninstall  quits Spine and Thalamus and removes both and Spine's Start menu entry; the
-              instance folders with your data and uv itself stay
+  -Uninstall  quits Spine and Thalamus and removes both and the Start menu entry DrThimble with
+              its icon; the instance folders with your data and uv itself stay
   -Help       shows this text
 '@
 }
@@ -69,7 +75,13 @@ function Get-ShortcutPath {
     if (-not $programs) {
         Die 'cannot find the Start menu programs folder of this user'
     }
-    Join-Path $programs 'Spine.lnk'
+    Join-Path $programs 'DrThimble.lnk'
+}
+
+# The folder of the shortcut's icon, %LOCALAPPDATA%\drthimble: not an instance folder, but in the
+# same place. The icon of the unpacked zip is copied there, so that the zip may be deleted.
+function Get-IconDir {
+    Get-InstanceDir 'drthimble'
 }
 
 # Runs a native program and aborts with its command line when its exit code is not 0:
@@ -139,6 +151,15 @@ function Find-Wheel {
 
 function Find-ThalamusWheel {
     Find-OneWheel 'thalamus'
+}
+
+# Dr.Thimble's icon next to this script, checked before anything changes, like the wheels.
+function Find-Icon {
+    $icon = Join-Path $PSScriptRoot 'drthimble.ico'
+    if (-not (Test-Path -LiteralPath $icon -PathType Leaf)) {
+        Die "drthimble.ico is missing in $PSScriptRoot (extract the whole zip)"
+    }
+    $icon
 }
 
 function Get-WheelVersion($Wheel) {
@@ -268,35 +289,20 @@ function Stop-Thalamus([string]$Bin) {
     }
 }
 
-# The Spine icon of the installed package (spine_app\web\static\spine.ico, also the app's
-# favicon) in the environment uv made for the tool: <uv tool dir>\spine\Lib\site-packages. It
-# goes away with the uninstall and changes with an update. $null, with a note, where it is not
-# found: the shortcut then shows the icon of spine-app.exe, it starts Spine all the same.
-function Get-AppIcon([string]$Uv) {
-    $tools = "$(Invoke-Native 'uv tool dir failed' $Uv @('tool', 'dir'))".Trim()
-    if (-not $tools) {
-        Say 'uv tool dir printed no folder; the shortcut shows the icon of spine-app.exe'
-        return $null
-    }
-    $icon = Join-Path $tools 'spine\Lib\site-packages\spine_app\web\static\spine.ico'
-    if (Test-Path -LiteralPath $icon -PathType Leaf) {
-        return $icon
-    }
-    Say "the Spine icon is not at $icon; the shortcut shows the icon of spine-app.exe"
-    $null
-}
-
 # Makes or replaces the Start menu entry; WScript.Shell is the stock way to write a .lnk.
 function New-Shortcut([string]$Path, [string]$App, [string]$Bin, [string]$Icon) {
     $shell = New-Object -ComObject WScript.Shell
     $shortcut = $shell.CreateShortcut($Path)
     $shortcut.TargetPath = $App
     $shortcut.WorkingDirectory = $Bin
-    $shortcut.Description = 'Spine: the local app (opens in the browser)'
-    if ($Icon) {
-        $shortcut.IconLocation = "$Icon,0"
-    }
+    $shortcut.Description = "Dr.Thimble ($fullName): opens Spine in the browser"
+    $shortcut.IconLocation = "$Icon,0"
     $shortcut.Save()
+}
+
+# The first line of every install and uninstall: what this is, and which version.
+function Write-Greeting {
+    Say "$fullName (Dr.Thimble $drthimbleVersion)"
 }
 
 # Whether $Folder is on the PATH a new window gets: the user and machine PATH from the registry,
@@ -317,12 +323,14 @@ function Test-OnPath([string]$Folder) {
     return $false
 }
 
-function Install-Spine {
+function Install-DrThimble {
+    Write-Greeting
     # Every check that can abort comes before anything changes.
     $wheel = Find-Wheel
     $version = Get-WheelVersion $wheel
     $thalamusWheel = Find-ThalamusWheel
     $thalamusVersion = Get-WheelVersion $thalamusWheel
+    $icon = Find-Icon
     Assert-Git
     $lnk = Get-ShortcutPath
     $uv = Get-OrInstallUv
@@ -360,13 +368,17 @@ function Install-Spine {
     } finally {
         $env:UV_PYTHON_PREFERENCE = $savedPreference
     }
-    New-Shortcut $lnk $app $bin (Get-AppIcon $uv)
+    $iconDir = Get-IconDir
+    $iconCopy = Join-Path $iconDir 'drthimble.ico'
+    $null = New-Item -ItemType Directory -Force -Path $iconDir
+    Copy-Item -LiteralPath $icon -Destination $iconCopy -Force
+    New-Shortcut $lnk $app $bin $iconCopy
 
     Say 'starting Spine'
     Start-Process -FilePath $app -WorkingDirectory $bin
 
     Say "Spine $version and Thalamus $thalamusVersion are installed: the commands spine, spine-app and thalamus are in $bin"
-    Say "shortcut: $lnk (start Spine from the Start menu)"
+    Say "shortcut: $lnk (start Dr.Thimble from the Start menu; it opens Spine)"
     Say "your data stay in the instance folder $(Get-InstanceDir)"
     if (-not (Test-OnPath $bin)) {
         Say "$bin is not on your PATH: to use spine, spine-app and thalamus in a terminal, run `"$uv`" tool update-shell in a Command Prompt and open a new one"
@@ -374,7 +386,8 @@ function Install-Spine {
 }
 
 # Never installs uv: without uv there is no uv environment to remove.
-function Uninstall-Spine {
+function Uninstall-DrThimble {
+    Write-Greeting
     $lnk = Get-ShortcutPath
     $uv = Find-Uv
     if ($uv) {
@@ -395,6 +408,11 @@ function Uninstall-Spine {
         Remove-Item -LiteralPath $lnk -Force
         Say "removed the shortcut $lnk"
     }
+    $iconDir = Get-IconDir
+    if (Test-Path -LiteralPath $iconDir) {
+        Remove-Item -LiteralPath $iconDir -Recurse -Force
+        Say "removed the icon folder $iconDir"
+    }
     Say "the instance folders $(Get-InstanceDir) and $(Get-InstanceDir 'thalamus') stay; delete them yourself if you no longer need your data"
 }
 
@@ -410,13 +428,13 @@ if ($Help) {
 }
 try {
     if ($Uninstall) {
-        Uninstall-Spine
+        Uninstall-DrThimble
     } else {
-        Install-Spine
+        Install-DrThimble
     }
 } catch {
-    # An unexpected failure (Start-Process, the shortcut, a file that cannot be removed): one
-    # line with the reason instead of a stack of PowerShell error records.
+    # An unexpected failure (Start-Process, the icon, the shortcut, a file that cannot be
+    # removed): one line with the reason instead of a stack of PowerShell error records.
     Die $_.Exception.Message
 }
 exit 0

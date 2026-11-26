@@ -1,5 +1,5 @@
-# tests/test_installer_windows.py
-"""tools/installer/install.ps1 and install.cmd, checked without Windows: the static tests guard
+# tests/test_install_windows.py
+"""installer/install.ps1 and install.cmd, checked without Windows: the static tests guard
 the Windows pitfalls the scripts must avoid (Windows PowerShell 5.1 reads a script without BOM
 in the ANSI code page, indexes "$x[app]", aborts on redirected native stderr, does not stop on
 native exit codes, and & neither waits for a GUI program nor sets its exit code). With pwsh on
@@ -9,14 +9,16 @@ import os
 import re
 import shutil
 import subprocess
-import tomllib
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-PS1 = ROOT / "tools" / "installer" / "install.ps1"
-CMD = ROOT / "tools" / "installer" / "install.cmd"
+PS1 = ROOT / "installer" / "install.ps1"
+CMD = ROOT / "installer" / "install.cmd"
+FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
+# The one minor version both installs pin (build_zip.py checks it against both projects).
+INSTALLER_PYTHON = "3.14"
 needs_pwsh = pytest.mark.skipif(shutil.which("pwsh") is None, reason="needs pwsh on PATH")
 
 
@@ -112,14 +114,11 @@ def test_ps1_enables_tls12_in_the_process_that_fetches_uv():
 def test_ps1_installs_with_a_python_of_uvs_own_matching_the_project():
     # A fresh machine may only have a Python older than requires-python, which uv would pick, or
     # none at all, where a range would let uv fetch a newer Python than the suite is tested on.
-    # So one exact minor version, the floor of requires-python.
-    requires = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
-        "project"]["requires-python"]
+    # So one exact minor version, the floor of requires-python (build_zip.py checks that).
     code = "\n".join(_code_lines())
     # Spine and Thalamus get the same one.
     spine, thalamus = re.findall(r"'--python', '([^']*)'", code)
-    assert re.fullmatch(r"3\.\d+", spine), spine
-    assert requires == ">=" + spine
+    assert spine == INSTALLER_PYTHON
     assert thalamus == spine
     # Set around the installs only, and restored, so that the app started after them does not
     # inherit it.
@@ -183,6 +182,75 @@ def test_ps1_failed_install_points_to_beenden_and_uninstall():
     assert told < hinted < helper.index("Die $reason")
 
 
+def _function_body(name: str) -> str:
+    """The code of the function name, up to the next function or the end of the script."""
+    code = "\n".join(_code_lines())
+    start = re.search(rf"^function {re.escape(name)}[ (]", code, re.MULTILINE).start()
+    end = code.find("\nfunction ", start + 1)
+    return code[start:] if end < 0 else code[start:end]
+
+
+def test_ps1_makes_the_drthimble_shortcut_with_its_own_icon():
+    # The icon lies next to the script in the zip; the shortcut points to a copy of it in
+    # %LOCALAPPDATA%\drthimble, which outlives the unpacked zip.
+    code = "\n".join(_code_lines())
+    assert "'DrThimble.lnk'" in code
+    assert "'drthimble.ico'" in code
+    assert "'drthimble'" in code
+    assert "spine.ico" not in PS1.read_text(encoding="ascii")
+    assert "Spine.lnk" not in PS1.read_text(encoding="ascii")
+    assert "function Get-AppIcon" not in code
+    find_icon = _function_body("Find-Icon")
+    assert "Join-Path $PSScriptRoot 'drthimble.ico'" in find_icon
+    assert 'Die "drthimble.ico is missing in $PSScriptRoot (extract the whole zip)"' in find_icon
+    install = _function_body("Install-DrThimble")
+    # Copied after the installs, then the shortcut points to the copy.
+    made_at = install.index("New-Item -ItemType Directory -Force")
+    copied_at = install.index("Copy-Item -LiteralPath $icon ")
+    shortcut_at = install.index("New-Shortcut $lnk $app $bin $iconCopy")
+    assert install.rindex("'--python'") < made_at < copied_at < shortcut_at
+    assert "-Force" in install[copied_at:install.index("\n", copied_at)]
+    shortcut = _function_body("New-Shortcut")
+    assert ('$shortcut.Description = "Dr.Thimble ($fullName): opens Spine in the browser"'
+            ) in shortcut
+
+
+def test_ps1_checks_the_icon_before_anything_changes():
+    install = _function_body("Install-DrThimble")
+    assert install.index("$icon = Find-Icon") < install.index("Stop-RunningApp ")
+    # Next to the wheel checks.
+    assert install.index("Find-ThalamusWheel") < install.index("$icon = Find-Icon")
+
+
+def test_ps1_uninstall_removes_the_icon_folder():
+    uninstall = _function_body("Uninstall-DrThimble")
+    assert "$iconDir = Get-IconDir" in uninstall
+    assert "Remove-Item -LiteralPath $iconDir -Recurse -Force" in uninstall
+    assert "Test-Path -LiteralPath $iconDir" in uninstall
+    # It lies where the instance folders lie, in %LOCALAPPDATA%.
+    assert "Get-InstanceDir 'drthimble'" in _function_body("Get-IconDir")
+
+
+def test_ps1_greets_with_the_full_name():
+    text = PS1.read_text(encoding="ascii")
+    assert f'$fullName = "{FULL_NAME}"' in text
+    assert "$drthimbleVersion = '{version}'" in text
+    greeting = 'Say "$fullName (Dr.Thimble $drthimbleVersion)"'
+    assert greeting in _function_body("Write-Greeting")
+    # The first line of an install and of an uninstall, before any check.
+    for name in ("Install-DrThimble", "Uninstall-DrThimble"):
+        first = _function_body(name).splitlines()[1].strip()
+        assert first == "Write-Greeting", (name, first)
+    # The usage text names Dr.Thimble and its version first.
+    usage = _function_body("Show-Usage")
+    assert '"Dr.Thimble $($drthimbleVersion): installs Spine and Thalamus."' in usage
+
+
+def test_cmd_names_drthimble():
+    assert "Installs, updates or uninstalls Dr.Thimble (Spine and Thalamus)" in CMD.read_text(
+        encoding="ascii")
+
+
 def test_cmd_stops_when_the_ps1_is_not_next_to_it():
     # Opened from inside the zip, Windows extracts install.cmd alone to a temporary folder.
     text = CMD.read_text(encoding="ascii")
@@ -204,10 +272,10 @@ def test_cmd_starts_the_ps1_with_bypass_and_passes_arguments():
 def test_ps1_parses():
     command = ("$errors = $null; "
                "[void][System.Management.Automation.Language.Parser]::ParseFile("
-               "$env:SPINE_PS1, [ref]$null, [ref]$errors); "
+               "$env:DRTHIMBLE_PS1, [ref]$null, [ref]$errors); "
                "if ($errors) { $errors | ForEach-Object { $_.ToString() }; exit 1 }")
     out = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", command],
-                         env={**os.environ, "SPINE_PS1": str(PS1)}, capture_output=True,
+                         env={**os.environ, "DRTHIMBLE_PS1": str(PS1)}, capture_output=True,
                          text=True, timeout=60)
     assert out.returncode == 0, out.stdout + out.stderr
 

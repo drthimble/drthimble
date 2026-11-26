@@ -1,7 +1,8 @@
 @echo off
-rem Installs, updates or uninstalls Spine: starts install.ps1 next to this file, passing on the
-rem arguments (e.g. -Uninstall). A double-click on a .ps1 would open it in an editor, and the
-rem execution policy would refuse a script from a download; Bypass applies to this run only.
+rem Installs, updates or uninstalls Dr.Thimble (Spine and Thalamus): starts install.ps1 next to
+rem this file, passing on the arguments (e.g. -Uninstall). A double-click on a .ps1 would open it
+rem in an editor, and the execution policy would refuse a script from a download; Bypass applies
+rem to this run only.
 setlocal
 rem Opened from inside the zip, Windows extracts this file alone, to a temporary folder.
 if not exist "%~dp0install.ps1" (
