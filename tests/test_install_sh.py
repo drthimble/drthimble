@@ -215,7 +215,10 @@ def test_install_makes_an_app_bundle(kit):
     assert lint.returncode == 0, lint.stdout + lint.stderr
 
     info = plistlib.loads(plist.read_bytes())
-    assert info["CFBundleDisplayName"] == "Dr.Thimble"
+    # Finder shows Dr.Thimble through the localized name; the plist's value is the file name.
+    assert info["CFBundleDisplayName"] == "DrThimble"
+    assert info["LSHasLocalizedDisplayName"] is True
+    assert info["CFBundleDevelopmentRegion"] == "en"
     assert info["CFBundleName"] == "DrThimble"
     assert info["CFBundleExecutable"] == "DrThimble"
     assert info["CFBundleIdentifier"] == "local.drthimble.app"
@@ -227,6 +230,11 @@ def test_install_makes_an_app_bundle(kit):
     assert FULL_NAME in info["CFBundleGetInfoString"]
     assert info["LSUIElement"] is True
     assert info["LSArchitecturePriority"] == ["arm64", "x86_64"]
+    strings = kit.bundle / "Contents" / "Resources" / "en.lproj" / "InfoPlist.strings"
+    lint = subprocess.run(["/usr/bin/plutil", "-lint", str(strings)], capture_output=True,
+                          text=True)
+    assert lint.returncode == 0, lint.stdout + lint.stderr
+    assert 'CFBundleDisplayName = "Dr.Thimble";' in strings.read_text(encoding="utf-8")
     icon = kit.bundle / "Contents" / "Resources" / "drthimble.icns"
     assert icon.read_bytes() == ICNS.read_bytes()
     program = kit.bundle / "Contents" / "MacOS" / "DrThimble"

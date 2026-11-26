@@ -25,8 +25,8 @@ macOS: open the Terminal, change into this folder (type cd and a space, drag
 the folder onto the window, press Return) and run
   sh install.sh
 A double-click does not work: it opens the script instead of running it.
-Then start Dr.Thimble (~/Applications/DrThimble.app) from ~/Applications,
-Launchpad or Spotlight; it opens Spine.
+Then start Dr.Thimble (~/Applications/DrThimble.app) from there, Launchpad
+or Spotlight; it opens Spine.
 
 Windows: double-click install.cmd. Then start DrThimble from the Start menu;
 it opens Spine.

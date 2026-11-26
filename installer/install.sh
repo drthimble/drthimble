@@ -210,6 +210,10 @@ make_bundle() {
     mkdir -p "$app_bundle/Contents/MacOS" "$app_bundle/Contents/Resources"
     cp "$here/drthimble.icns" "$app_bundle/Contents/Resources/drthimble.icns" ||
         die "could not copy drthimble.icns into $app_bundle"
+    # Dr.Thimble cannot be the file name (no dot there), and macOS shows a display name only when
+    # it is localized and its unlocalized value equals the file name; en is the fallback for all.
+    mkdir -p "$app_bundle/Contents/Resources/en.lproj"
+    printf 'CFBundleDisplayName = "Dr.Thimble";\n' >"$app_bundle/Contents/Resources/en.lproj/InfoPlist.strings"
     cat >"$app_bundle/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -222,7 +226,11 @@ make_bundle() {
     <key>CFBundleName</key>
     <string>DrThimble</string>
     <key>CFBundleDisplayName</key>
-    <string>Dr.Thimble</string>
+    <string>DrThimble</string>
+    <key>LSHasLocalizedDisplayName</key>
+    <true/>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
     <key>CFBundleIconFile</key>
     <string>drthimble</string>
     <key>CFBundlePackageType</key>

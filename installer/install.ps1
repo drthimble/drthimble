@@ -378,7 +378,7 @@ function Install-DrThimble {
     Start-Process -FilePath $app -WorkingDirectory $bin
 
     Say "Spine $version and Thalamus $thalamusVersion are installed: the commands spine, spine-app and thalamus are in $bin"
-    Say "shortcut: $lnk (start Dr.Thimble from the Start menu; it opens Spine)"
+    Say "shortcut: $lnk (start DrThimble from the Start menu; it opens Spine)"
     Say "your data stay in the instance folder $(Get-InstanceDir)"
     if (-not (Test-OnPath $bin)) {
         Say "$bin is not on your PATH: to use spine, spine-app and thalamus in a terminal, run `"$uv`" tool update-shell in a Command Prompt and open a new one"

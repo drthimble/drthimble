@@ -70,9 +70,13 @@ drthimble/
 4. **Skriptnamen (Wahl):** `install.sh`, `install.ps1`, `install.cmd` bleiben so; der Name
    steckt im Ordner `DrThimble-<version>/`.
 5. **macOS-Bundle:** `~/Applications/DrThimble.app`, `CFBundleExecutable` `DrThimble`,
-   `CFBundleName` `DrThimble`, `CFBundleDisplayName` `Dr.Thimble`, `CFBundleIdentifier`
+   `CFBundleName` `DrThimble`, `CFBundleDisplayName` `DrThimble` mit
+   `LSHasLocalizedDisplayName` true und `CFBundleDevelopmentRegion` `en`, `CFBundleIdentifier`
    `local.drthimble.app`, `CFBundleIconFile` `drthimble`, voller Name in
-   `NSHumanReadableCopyright` und `CFBundleGetInfoString`. Das Programm startet weiter
+   `NSHumanReadableCopyright` und `CFBundleGetInfoString`. Der Finder zeigt „Dr.Thimble“ über
+   `en.lproj/InfoPlist.strings` (`CFBundleDisplayName = "Dr.Thimble";`), denn macOS zeigt einen
+   Anzeigenamen nur lokalisiert und nur, wenn sein unlokalisierter Wert dem Dateinamen gleicht.
+   Das Programm startet weiter
    `spine-app` im Hintergrund. Linux: keine Verknüpfung, wie bisher.
 6. **Windows-Verknüpfung (Wahl):** Der Installer kopiert `drthimble.ico` nach
    `%LOCALAPPDATA%\drthimble\drthimble.ico`; `DrThimble.lnk` im Startmenü zeigt darauf, Ziel ist
