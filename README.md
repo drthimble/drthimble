@@ -1,2 +1,150 @@
-# drthimble
+# Dr. Thaddeus C. Thimble's Marvellous Remembering Engine
 
+Dr.Thimble is one package of two programs: Spine, the local app on your own machine, and
+Thalamus, which gives Claude Desktop and Claude Code access to the wikis and banks. The news
+radar is to join them later. This repository holds no program of its own: it holds the
+installers, the icon and the script that builds the zip colleagues install from. Its first state
+was taken over from knowledge-pipeline (Spine's repository) at `da6a659`.
+
+## Installing
+
+Colleagues install Dr.Thimble from `DrThimble-<version>.zip`. It holds one folder,
+`DrThimble-<version>/`, with Spine's wheel, the wheel of Thalamus, `install.sh` with
+`drthimble.icns` (macOS), `install.cmd` and `install.ps1` with `drthimble.ico` (Windows) and a
+short `README.txt`. Extract the whole zip first.
+
+Install git once (the wikis are git repositories); the scripts check for it but do not install
+it:
+
+```bash
+xcode-select --install                      # macOS
+winget install Git.Git                      # Windows
+```
+
+Then, in the extracted folder:
+
+- **macOS:** in the Terminal, `sh install.sh`. A double-click opens the script instead of
+  running it.
+- **Windows:** double-click `install.cmd`. If SmartScreen says it protected your PC, click
+  *More info*, then *Run anyway*; if a company policy refuses scripts, ask your IT.
+
+The script first names itself (the full name and Dr.Thimble's version). It checks for git,
+fetches [uv](https://docs.astral.sh/uv/) when it is missing, quits a running Spine
+(`spine-app --quit`) and a running Thalamus (`thalamus app --quit`), installs each wheel into an
+environment of its own with a Python 3.14 that uv fetches and manages itself (it never uses a
+Python the machine has installed), makes the shortcut **Dr.Thimble** and starts Spine. From then
+on, start Dr.Thimble with that shortcut; it opens Spine.
+
+- **macOS:** the shortcut is `~/Applications/DrThimble.app` (shown as Dr.Thimble; also in
+  Launchpad and Spotlight).
+- **Windows:** the shortcut is the Start menu entry `DrThimble` (`DrThimble.lnk`). Its icon is
+  copied to `%LOCALAPPDATA%\drthimble\drthimble.ico`, so the extracted folder may be deleted.
+- **Linux:** `install.sh` makes no shortcut; start Spine with `spine-app`.
+
+Thalamus gets no shortcut and does not start: it runs when it is switched on in Spine's
+settings, or by hand with `thalamus app --include <spine.toml>` (the path of `spine.toml` is on
+the card **Instance** of Spine's settings page **Data & instance**); after that (or once the
+switch has been on), `thalamus app` is enough. A Thalamus that does not quit does not stop the
+script; it says so and goes on. A Spine that does not quit stops it, before anything has
+changed. The commands `spine`, `spine-app` and `thalamus` land in uv's folder for tools; when
+that folder is not on your `PATH`, the script says how to add it.
+
+- **Update:** extract the new zip and run its script the same way. It quits Spine (a run that
+  is going on ends with it) and Thalamus, installs the new wheels over the old ones, makes the
+  shortcut again and starts Spine. The instance folders are not touched. If it keeps failing,
+  `uv tool uninstall spine` (or `uv tool uninstall thalamus`, when the failing wheel is
+  Thalamus's) and run the script again.
+- **Uninstall:** `sh install.sh --uninstall` (macOS) or `install.cmd -Uninstall` in a Command
+  Prompt (Windows), in the extracted folder. It quits Spine and Thalamus and removes both
+  environments and the shortcut (on Windows also the folder `%LOCALAPPDATA%\drthimble` with the
+  shortcut's icon). uv, its Python and the instance folders with your data (Spine's and
+  Thalamus's, next to each other: `spine` and `thalamus`) stay; delete them yourself when you no
+  longer need them.
+- **Network:** the scripts need astral.sh (for uv), GitHub (uv's Python, on the first install)
+  and PyPI (the packages); uv uses the proxy in `HTTPS_PROXY`. An offline zip does not exist yet.
+
+On Windows `spine-app` is a GUI program: it opens no console window and prints nothing in a
+terminal; what a start reports is in Spine's log. Installing, updating and removing Dr.Thimble on
+Windows is built but not tried yet, like Thalamus itself on Windows.
+
+## Building the zip
+
+```bash
+python3 build_zip.py --spine ../knowledge-pipeline --thalamus ../knowledge-proxy   # dist/DrThimble-<version>.zip
+python3 build_zip.py --spine ../knowledge-pipeline --thalamus ../knowledge-proxy --out-dir DIR
+```
+
+`--spine` and `--thalamus` are both required: a checkout of Spine (a folder whose
+`pyproject.toml` names the project `spine`) and one of Thalamus (project `thalamus`), each
+checked out at the state that is to ship. There is no zip without both.
+
+Before it builds anything, the script checks the Python pin: the floor of `requires-python`
+(`>=X.Y`) in both checkouts must be exactly the Python that `install.sh` and `install.ps1` pin
+(`3.14`), and the two installers must pin the same one. When Spine or Thalamus moves to another
+Python, the pin in both installers moves with it, or there is no zip.
+
+The script needs uv on `PATH`. It builds both wheels (`uv build`, in each checkout), puts them
+into the zip with the files of `installer/`, fills in the versions (`{version}`,
+`{spine_version}` and `{thalamus_version}` in the scripts and `README.txt`), sets the line
+endings of the scripts itself, and prints the zip's path. When a path is no checkout of its
+project, the pin does not match, uv is missing or a build fails, it says so in one line and
+stops with rc 2; the out folder is then not touched. The version is Dr.Thimble's own, `version`
+in this repository's `pyproject.toml`: raise it before every zip you hand out, so that a zip and
+the installed Dr.Thimble (the installer's first line, the version of the macOS shortcut) name one
+build.
+
+## Icons
+
+The icon of the shortcut is the thimble gentleman of `icon/drthimble-logo.svg`.
+`installer/drthimble.icns` (macOS) and `installer/drthimble.ico` (Windows) are built from it and
+committed:
+
+```bash
+python3 icon/build_icons.py
+```
+
+It needs macOS (`iconutil`) and Google Chrome, which renders the SVG headless (`CHROME` names
+another Chrome binary). Run it again after changing the logo and commit both files.
+
+The logo itself is generated:
+
+```bash
+python3 icon/drthimble_logo.py icon/drthimble-logo.svg                # mint glow
+python3 icon/drthimble_logo.py icon/drthimble-logo-violet.svg violet  # violet glow
+```
+
+## The contract with Spine and Thalamus
+
+The installers and `build_zip.py` rely on these names and answers of Spine and Thalamus. A
+change to any of them on their side needs a change here:
+
+- **Project names** in `pyproject.toml`: `name = "spine"` and `name = "thalamus"` in
+  `[project]`.
+- **Wheels:** `<project>-<version>-py3-none-any.whl` (pure Python), one of each per zip.
+- **Python pin:** `requires-python = ">=3.14"` in both; its floor is the version the installers
+  pin (`--python '3.14'`, with `UV_PYTHON_PREFERENCE=only-managed`).
+- **uv tools** `spine` and `thalamus` (`uv tool install --force`, `uv tool uninstall`), with the
+  commands `spine`, `spine-app` and `thalamus`.
+- **Extra** `spine[app]`: Spine's wheel is installed with it.
+- **`spine-app --quit`:** rc 0 when Spine has stopped or was not running; rc 2 when it did not
+  stop or its instance could not be read (the installer stops); any other rc means `spine-app`
+  itself did not run (the installer stops and names `uv tool uninstall spine`).
+- **`thalamus app --quit`:** a failure does not hold the installer up; it says so and goes on.
+- **Starting Thalamus by hand:** `thalamus app --include <spine.toml>` once, then
+  `thalamus app`.
+- **Instance folders**, which the installers name and never touch: on macOS
+  `~/Library/Application Support/spine` and `.../thalamus`, on Linux `$XDG_DATA_HOME/spine` and
+  `.../thalamus` (or below `~/.local/share`), on Windows `%LOCALAPPDATA%\spine` and
+  `%LOCALAPPDATA%\thalamus`.
+
+## Development
+
+```bash
+uv run --with pytest pytest -q
+```
+
+`build_zip.py` and `icon/build_icons.py` must run under macOS's `/usr/bin/python3`, which is
+3.9: `from __future__ import annotations`, no `tomllib`, no `match`. `install.ps1` and
+`install.cmd` stay ASCII (Windows PowerShell 5.1 reads a script without BOM in the ANSI code
+page). The tests that run `install.ps1` need `pwsh` on `PATH` and are skipped without it; the
+Windows installer is built but not yet tried on Windows.
