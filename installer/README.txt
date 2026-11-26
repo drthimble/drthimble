@@ -4,8 +4,8 @@ This folder installs Spine {spine_version}, the local app (spine-*.whl), and
 Thalamus {thalamus_version} (thalamus-*.whl) on your computer, with the
 scripts that install both. Extract the zip first; the scripts need the wheels
 next to them. The numbers after Spine and Thalamus are their releases; the
-build {build} is the time this zip was made (year, month a-l, day, hour a-x,
-minute) and is also part of both wheels' names.
+build {build} is the time this zip was made (year, month a-l, day, hour a-x for
+0-23, minute) and is also part of both wheels' names.
 
 Thalamus gives Claude Desktop and Claude Code access to your wikis and banks.
 It is installed with Spine and runs when you switch it on in Spine's

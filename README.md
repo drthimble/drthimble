@@ -77,7 +77,9 @@ zip gets a **build number**.
   or `a` (`2.0.0rc1`, `2.1.0b2`), never as `-pre`, which Python silently rewrites. Raise it in
   that part's repository as soon as a feature or bugfix there is done: the bugfix number for a
   fix, the feature number (bugfix back to 0) for a feature. Each part counts on its own; a zip
-  may well bring a new Spine and the same Thalamus as before.
+  may well bring a new Spine and the same Thalamus as before. While a part is a pre-release, a
+  fix raises its rc number (`2.0.0rc1` -> `2.0.0rc2`); the final release drops the suffix
+  (`2.0.0`), and from then on major.feature.bugfix counts as above.
 - **Build** of a zip: when `build_zip.py` ran, in local time. Two digits for the year, the month
   as a letter (`a` for January to `l` for December), two digits for the day, the hour as a
   letter (`a` for 0 to `x` for 23) and two digits for the minute: 26.11.2026 at 15:07 gives
