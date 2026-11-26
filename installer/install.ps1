@@ -163,8 +163,10 @@ function Find-Icon {
     $icon
 }
 
+# The release only: the wheel carries the build as a local version (+26k26p07), which the
+# greeting names already.
 function Get-WheelVersion($Wheel) {
-    $Wheel.Name -replace '^(spine|thalamus)-', '' -replace '-py3-none-any\.whl$', ''
+    $Wheel.Name -replace '^(spine|thalamus)-', '' -replace '-py3-none-any\.whl$', '' -replace '\+.*$', ''
 }
 
 function Assert-Git {

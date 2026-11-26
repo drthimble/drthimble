@@ -198,6 +198,11 @@ def test_install_greets_with_the_full_name(kit, args):
 def test_install_installs_thalamus_after_spine(kit):
     out = kit.run()
     assert out.returncode == 0, out.stderr
+    # The releases only: the greeting names the build, the wheels carry it as +<build>.
+    assert "install.sh: installing Spine 2.0.0rc1 with uv" in out.stdout.splitlines()
+    assert "install.sh: installing Thalamus 2.1.0 with uv" in out.stdout.splitlines()
+    assert "Spine 2.0.0rc1 and Thalamus 2.1.0 are installed" in out.stdout
+    assert f"+{BUILD}" not in out.stdout
     calls = kit.wait_for_start()
     spine, thalamus = kit.install_call, kit.thalamus_install_call
     assert calls.index(spine) < calls.index(thalamus) < calls.index("spine-app")

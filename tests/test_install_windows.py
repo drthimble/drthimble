@@ -247,6 +247,14 @@ def test_ps1_greets_with_the_full_name():
     assert '"Dr.Thimble build $($drthimbleBuild): installs Spine and Thalamus."' in usage
 
 
+def test_ps1_wheel_version_is_the_release_only():
+    # The wheels carry the build as a local version (spine-2.0.0rc1+26k26p07-...); the messages
+    # show the release only, the greeting names the build.
+    body = _function_body("Get-WheelVersion")
+    assert "-replace '\\+.*$', ''" in body
+    assert body.index("-replace '-py3-none-any\\.whl$', ''") < body.index("-replace '\\+.*$', ''")
+
+
 def test_cmd_names_drthimble():
     assert "Installs, updates or uninstalls Dr.Thimble (Spine and Thalamus)" in CMD.read_text(
         encoding="ascii")

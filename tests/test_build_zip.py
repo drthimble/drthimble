@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import warnings
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -646,6 +647,23 @@ def test_export_checkout_takes_only_what_is_committed(tmp_path):
     assert (dest / "sub" / "b.txt").read_text(encoding="utf-8") == "also committed\n"
     assert not (dest / "new.txt").exists()
     assert not (dest / ".git").exists()
+
+
+def test_export_checkout_warns_nothing(tmp_path):
+    # Python 3.12 and 3.13 warn on extractall() without a filter (two lines on stderr, besides
+    # the one line build_zip.py promises); 3.9 and 3.14 do not, so on 3.14 this guards nothing
+    # but the run itself. The fix report shows it under 3.13.
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "a.txt").write_text("committed\n", encoding="utf-8")
+    _commit_all(checkout)
+    dest = tmp_path / "export"
+    dest.mkdir()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        build_zip.export_checkout(checkout, dest)
+    assert [str(w.message) for w in caught] == []
+    assert (dest / "a.txt").read_text(encoding="utf-8") == "committed\n"
 
 
 def test_export_checkout_of_a_folder_without_git_is_an_error(tmp_path):

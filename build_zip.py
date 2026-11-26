@@ -94,10 +94,14 @@ def export_checkout(checkout: Path, dest: Path) -> None:
     one line, when git fails (e.g. checkout is no git checkout) or the archive cannot be
     unpacked."""
     archive = _git(checkout, "archive", "--format=tar", "HEAD")
-    # No filter=: Python 3.9.6 has none, and 3.14 takes "data" by default. Either is fine, the
-    # archive comes from the checkout of our own project.
+    # The "data" filter where there is one: 3.14 takes it by default, and 3.12 and 3.13 warn on
+    # extractall() without a filter (two more lines on stderr). 3.9.6 has none and unpacks as
+    # it is, which is fine as well: the archive comes from the checkout of our own project. A
+    # member the filter rejects (a symlink out of the tree) raises a TarError.
     try:
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            if hasattr(tarfile, "data_filter"):
+                tar.extraction_filter = tarfile.data_filter
             tar.extractall(dest)
     except (tarfile.TarError, OSError) as exc:
         raise RuntimeError(f"{checkout}: could not unpack its git archive ({exc})") from None

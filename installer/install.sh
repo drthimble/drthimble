@@ -55,9 +55,9 @@ instance_dir() {
     fi
 }
 
-# Sets found (absolute path) and found_version to the one wheel of the project $1 next to this
-# script (find_wheel sets here): exactly one must lie there, so that an update never installs a
-# stale one by accident.
+# Sets found (absolute path) and found_version (its release) to the one wheel of the project $1
+# next to this script (find_wheel sets here): exactly one must lie there, so that an update never
+# installs a stale one by accident.
 find_one_wheel() {
     count=0
     for candidate in "$here/$1"-*-py3-none-any.whl; do
@@ -70,6 +70,9 @@ find_one_wheel() {
     found_version=${found##*/}
     found_version=${found_version#"$1"-}
     found_version=${found_version%-py3-none-any.whl}
+    # The release only: the wheel carries the build as a local version (+26k26p07), which the
+    # greeting names already.
+    found_version=${found_version%%+*}
 }
 
 # Sets here, wheel and version: Spine's wheel.
