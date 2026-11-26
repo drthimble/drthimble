@@ -1,29 +1,33 @@
 #!/bin/sh
-# Installs, updates or uninstalls Spine on macOS (and, without a shortcut, on Linux) from the
-# unpacked zip: the wheel next to this script goes into its own environment with uv, and a small
-# ~/Applications/Spine.app starts the app. The wheel of Thalamus next to it goes into an
-# environment of its own as well, without a shortcut. Run it in the Terminal: sh install.sh
+# Installs, updates or uninstalls Dr.Thimble (Spine and Thalamus) on macOS (and, without a
+# shortcut, on Linux) from the unpacked zip: Spine's wheel next to this script goes into its own
+# environment with uv, and a small ~/Applications/DrThimble.app starts Spine's app. The wheel of
+# Thalamus next to it goes into an environment of its own as well, without a shortcut. Run it in
+# the Terminal: sh install.sh
 set -eu
 
 me="install.sh"
 # Dr.Thimble's version; build_zip.py fills it in when it builds the zip.
 drthimble_version='{version}'
 uv_installer="https://astral.sh/uv/install.sh"
-app_bundle="$HOME/Applications/Spine.app"
+full_name="Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
+app_bundle="$HOME/Applications/DrThimble.app"
 
 usage() {
     cat <<EOF
+Dr.Thimble $drthimble_version: installs Spine and Thalamus.
+
 usage: sh install.sh [--uninstall | --help]
 
 Without an argument, installs Spine and Thalamus from the wheels next to this script, or
 updates them: quits a running Spine and Thalamus, installs both wheels with uv (fetching uv
-first if it is missing), makes the shortcut ~/Applications/Spine.app (macOS) and starts Spine
-once. Thalamus runs when it is switched on in Spine's settings, or by hand with
-thalamus app --include <spine.toml>; after that (or once the switch has been on),
+first if it is missing), makes the shortcut ~/Applications/DrThimble.app (macOS; it opens
+Spine) and starts Spine once. Thalamus runs when it is switched on in Spine's settings, or by
+hand with thalamus app --include <spine.toml>; after that (or once the switch has been on),
 thalamus app is enough.
 
-  --uninstall  quits Spine and Thalamus and removes both and Spine's shortcut; the instance
-               folders with your data and uv itself stay
+  --uninstall  quits Spine and Thalamus and removes both and the shortcut DrThimble.app; the
+               instance folders with your data and uv itself stay
   --help       shows this text
 EOF
 }
@@ -161,14 +165,14 @@ quit_thalamus() {
 }
 
 # The bundle's program names $bin in double quotes: a folder that holds a quote, $, ` or \
-# would break it. The bundle's icon, spine.icns, lies next to this script (find_wheel sets here).
-# Both are checked before anything changes.
+# would break it. The bundle's icon, drthimble.icns, lies next to this script (find_wheel sets
+# here). Both are checked before anything changes.
 check_bundle() {
     case "$bin" in
         *[\"\$\`\\]*) die "cannot make the shortcut: the folder $bin holds a quote, \$, \` or \\" ;;
     esac
-    [ -f "$here/spine.icns" ] ||
-        die "cannot make the shortcut: spine.icns is missing in $here (extract the whole zip)"
+    [ -f "$here/drthimble.icns" ] ||
+        die "cannot make the shortcut: drthimble.icns is missing in $here (extract the whole zip)"
 }
 
 install_app() {
@@ -193,38 +197,44 @@ install_thalamus() {
         die "uv could not install $thalamus_wheel"
 }
 
-# The program of the bundle starts spine-app in the background and ends at once. Were the server
-# itself the bundle's program, LaunchServices would hand a second double-click to the running
-# bundle, and a closed tab could not be opened again. LSUIElement keeps a short-lived Dock icon
-# away. A program that is a script names no architecture: without LSArchitecturePriority, a Mac
-# with Apple Silicon and no Rosetta may ask to install Rosetta first. The bundle is made here, so
-# it carries no quarantine flag. Its icon is Contents/Resources/spine.icns (CFBundleIconFile).
+# The program of the bundle, Dr.Thimble's shortcut, starts spine-app in the background and ends
+# at once. Were the server itself the bundle's program, LaunchServices would hand a second
+# double-click to the running bundle, and a closed tab could not be opened again. LSUIElement
+# keeps a short-lived Dock icon away. A program that is a script names no architecture: without
+# LSArchitecturePriority, a Mac with Apple Silicon and no Rosetta may ask to install Rosetta
+# first. The bundle is made here, so it carries no quarantine flag. Its icon is
+# Contents/Resources/drthimble.icns (CFBundleIconFile); Finder's Get Info shows the version and
+# the full name (CFBundleGetInfoString, NSHumanReadableCopyright).
 make_bundle() {
     rm -rf "$app_bundle"
     mkdir -p "$app_bundle/Contents/MacOS" "$app_bundle/Contents/Resources"
-    cp "$here/spine.icns" "$app_bundle/Contents/Resources/spine.icns" ||
-        die "could not copy spine.icns into $app_bundle"
+    cp "$here/drthimble.icns" "$app_bundle/Contents/Resources/drthimble.icns" ||
+        die "could not copy drthimble.icns into $app_bundle"
     cat >"$app_bundle/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>Spine</string>
+    <string>DrThimble</string>
     <key>CFBundleIdentifier</key>
-    <string>local.spine.app</string>
+    <string>local.drthimble.app</string>
     <key>CFBundleName</key>
-    <string>Spine</string>
+    <string>DrThimble</string>
     <key>CFBundleDisplayName</key>
-    <string>Spine</string>
+    <string>Dr.Thimble</string>
     <key>CFBundleIconFile</key>
-    <string>spine</string>
+    <string>drthimble</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>$version</string>
+    <string>$drthimble_version</string>
     <key>CFBundleVersion</key>
-    <string>$version</string>
+    <string>$drthimble_version</string>
+    <key>CFBundleGetInfoString</key>
+    <string>$full_name $drthimble_version</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>$full_name</string>
     <key>LSUIElement</key>
     <true/>
     <key>LSArchitecturePriority</key>
@@ -235,13 +245,13 @@ make_bundle() {
 </dict>
 </plist>
 EOF
-    cat >"$app_bundle/Contents/MacOS/Spine" <<EOF
+    cat >"$app_bundle/Contents/MacOS/DrThimble" <<EOF
 #!/bin/sh
 # Made by install.sh. Starts Spine in the background and ends at once, so that every
 # double-click reaches spine-app (which opens the running app's tab or starts the app).
 "$bin/spine-app" </dev/null >/dev/null 2>&1 &
 EOF
-    chmod 755 "$app_bundle/Contents/MacOS/Spine"
+    chmod 755 "$app_bundle/Contents/MacOS/DrThimble"
 }
 
 # On macOS through the shortcut, with open: the first start is then a LaunchServices start like
@@ -254,14 +264,20 @@ start_app() {
     if is_darwin; then
         open --env HOME="$HOME" "$app_bundle" || {
             say "open could not start $app_bundle; starting its program directly"
-            "$app_bundle/Contents/MacOS/Spine"
+            "$app_bundle/Contents/MacOS/DrThimble"
         }
     else
         "$bin/spine-app" </dev/null >/dev/null 2>&1 &
     fi
 }
 
+# The first line of every install and uninstall: what this is, and which version.
+greet() {
+    say "$full_name (Dr.Thimble $drthimble_version)"
+}
+
 run_install() {
+    greet
     find_wheel
     find_thalamus_wheel
     need_git
@@ -280,7 +296,7 @@ run_install() {
     start_app
     say "Spine $version and Thalamus $thalamus_version are installed: the commands spine, spine-app and thalamus are in $bin"
     if is_darwin; then
-        say "shortcut: $app_bundle (start Spine from there, Launchpad or Spotlight)"
+        say "shortcut: $app_bundle (start Dr.Thimble from there, Launchpad or Spotlight; it opens Spine)"
     else
         say "no shortcut on this system: start it with spine-app"
     fi
@@ -293,6 +309,7 @@ run_install() {
 
 # Never installs uv: without uv there is no uv environment to remove.
 run_uninstall() {
+    greet
     find_uv
     if [ -n "$uv" ]; then
         bin=$("$uv" tool dir --bin) || die "uv tool dir --bin failed"

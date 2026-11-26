@@ -1,29 +1,30 @@
-# tests/test_installer_sh.py
-"""tools/installer/install.sh against stubs: uv, git, curl, open, spine-app and thalamus are small sh
+# tests/test_install_sh.py
+"""installer/install.sh against stubs: uv, git, curl, open, spine-app and thalamus are small sh
 scripts that append their call to $HOME/calls.log. HOME is a tmp folder, PATH holds the stubs and the
 system folders only, and the environment is otherwise empty, so no run touches the real profile
 (the open stub keeps LaunchServices out of it)."""
+import plistlib
 import re
 import shutil
 import stat
 import subprocess
 import sys
 import time
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPT = ROOT / "tools" / "installer" / "install.sh"
-ICNS = ROOT / "tools" / "installer" / "spine.icns"
+SCRIPT = ROOT / "installer" / "install.sh"
+ICNS = ROOT / "installer" / "drthimble.icns"
 WHEEL = "spine-0.1.0-py3-none-any.whl"
 THALAMUS_WHEEL = "thalamus-0.1.0-py3-none-any.whl"
-REQUIRES_PYTHON = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
-    "project"]["requires-python"]
-# The installer pins the minor version that is the floor of requires-python (the tested one).
-INSTALLER_PYTHON = REQUIRES_PYTHON.removeprefix(">=")
+# Dr.Thimble's version, which build_zip.py fills into the script; the kit does the same.
+DRTHIMBLE_VERSION = "0.2.0"
+FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
+# The one minor version both installs pin (build_zip.py checks it against both projects).
+INSTALLER_PYTHON = "3.14"
 darwin_only = pytest.mark.skipif(sys.platform != "darwin", reason="the shortcut is macOS-only")
 
 
@@ -49,7 +50,7 @@ class Kit:
 
     @property
     def bundle(self) -> Path:
-        return self.home / "Applications" / "Spine.app"
+        return self.home / "Applications" / "DrThimble.app"
 
     @property
     def install_call(self) -> str:
@@ -90,13 +91,15 @@ class Kit:
 @pytest.fixture
 def kit(tmp_path) -> Kit:
     home = tmp_path / "home dir"
-    zipdir = tmp_path / "spine app 0.1.0"
+    zipdir = tmp_path / "dr thimble 0.2.0"
     stubs = tmp_path / "stubs"
     templates = tmp_path / "templates"
     for folder in (home, zipdir, stubs, templates):
         folder.mkdir()
-    shutil.copy(SCRIPT, zipdir / "install.sh")
-    shutil.copy(ICNS, zipdir / "spine.icns")
+    # As build_zip.py puts it into the zip: with the placeholder filled in.
+    (zipdir / "install.sh").write_bytes(
+        SCRIPT.read_bytes().replace(b"{version}", DRTHIMBLE_VERSION.encode("ascii")))
+    shutil.copy(ICNS, zipdir / "drthimble.icns")
     (zipdir / WHEEL).write_bytes(b"")
     (zipdir / THALAMUS_WHEEL).write_bytes(b"")
 
@@ -148,7 +151,7 @@ EOS
     _write_stub(stubs / "open", """\
 printf '%s\\n' "open $*" >> "$HOME/calls.log"
 for last in "$@"; do :; done
-exec "$last/Contents/MacOS/Spine"
+exec "$last/Contents/MacOS/DrThimble"
 """)
     return Kit(home=home, zipdir=zipdir, stubs=stubs, templates=templates)
 
@@ -167,16 +170,26 @@ def test_install_runs_the_steps_in_order(kit):
     assert str(kit.bin) in out.stdout
 
 
-def test_the_python_uv_installs_with_is_the_projects():
-    # One exact minor version, quoted, and it is the floor of pyproject.toml's requires-python:
-    # a range would let uv pick a newer Python than the suite is tested on. Thalamus gets the
-    # same one.
+def test_both_installs_pin_314():
+    # One exact minor version, quoted: a range would let uv pick a newer Python than the suite is
+    # tested on. Thalamus gets the same one.
     text = SCRIPT.read_text(encoding="utf-8")
-    spine, thalamus = re.findall(r"--python '([^']*)'", text)
-    assert re.fullmatch(r"3\.\d+", spine), spine
-    assert REQUIRES_PYTHON == ">=" + spine
-    assert thalamus == spine
+    assert re.findall(r"--python '([^']*)'", text) == [INSTALLER_PYTHON, INSTALLER_PYTHON]
     assert text.count("UV_PYTHON_PREFERENCE=only-managed ") == 2
+
+
+def test_script_holds_the_version_placeholder():
+    assert "drthimble_version='{version}'" in SCRIPT.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("args", [(), ("--uninstall",)])
+def test_install_greets_with_the_full_name(kit, args):
+    out = kit.run(*args)
+    assert out.returncode == 0, out.stderr
+    if not args:
+        kit.wait_for_start()
+    assert out.stdout.splitlines()[0] == (
+        f"install.sh: {FULL_NAME} (Dr.Thimble {DRTHIMBLE_VERSION})")
 
 
 def test_install_installs_thalamus_after_spine(kit):
@@ -201,23 +214,22 @@ def test_install_makes_an_app_bundle(kit):
                           text=True)
     assert lint.returncode == 0, lint.stdout + lint.stderr
 
-    def key(name: str) -> str:
-        return subprocess.run(["/usr/bin/plutil", "-extract", name, "raw", "-o", "-", str(plist)],
-                              capture_output=True, text=True, check=True).stdout.strip()
-
-    assert key("CFBundleExecutable") == "Spine"
-    assert key("CFBundleIdentifier") == "local.spine.app"
-    assert key("CFBundleShortVersionString") == "0.1.0"
-    assert key("CFBundleVersion") == "0.1.0"
-    assert key("LSUIElement") == "true"
-    assert key("CFBundleIconFile") == "spine"
-    icon = kit.bundle / "Contents" / "Resources" / "spine.icns"
+    info = plistlib.loads(plist.read_bytes())
+    assert info["CFBundleDisplayName"] == "Dr.Thimble"
+    assert info["CFBundleName"] == "DrThimble"
+    assert info["CFBundleExecutable"] == "DrThimble"
+    assert info["CFBundleIdentifier"] == "local.drthimble.app"
+    assert info["CFBundleIconFile"] == "drthimble"
+    # Dr.Thimble's version, not Spine's (the wheel's 0.1.0).
+    assert info["CFBundleShortVersionString"] == DRTHIMBLE_VERSION
+    assert info["CFBundleVersion"] == DRTHIMBLE_VERSION
+    assert FULL_NAME in info["NSHumanReadableCopyright"]
+    assert FULL_NAME in info["CFBundleGetInfoString"]
+    assert info["LSUIElement"] is True
+    assert info["LSArchitecturePriority"] == ["arm64", "x86_64"]
+    icon = kit.bundle / "Contents" / "Resources" / "drthimble.icns"
     assert icon.read_bytes() == ICNS.read_bytes()
-    architectures = subprocess.run(["/usr/bin/plutil", "-extract", "LSArchitecturePriority",
-                                    "json", "-o", "-", str(plist)], capture_output=True,
-                                   text=True, check=True).stdout.strip()
-    assert architectures == '["arm64","x86_64"]'
-    program = kit.bundle / "Contents" / "MacOS" / "Spine"
+    program = kit.bundle / "Contents" / "MacOS" / "DrThimble"
     assert program.stat().st_mode & stat.S_IXUSR
     # Detached from the bundle's program, which ends at once.
     assert (f'"{kit.bin}/spine-app" </dev/null >/dev/null 2>&1 &\n'
@@ -246,12 +258,11 @@ def test_first_start_runs_the_program_when_open_fails(kit):
 
 
 @darwin_only
-@darwin_only
 def test_a_missing_icon_stops_before_anything_changes(kit):
-    (kit.zipdir / "spine.icns").unlink()
+    (kit.zipdir / "drthimble.icns").unlink()
     out = kit.run()
     assert out.returncode == 1
-    assert "spine.icns is missing" in out.stderr
+    assert "drthimble.icns is missing" in out.stderr
     assert kit.calls() == ["uv tool dir --bin"]
     assert not kit.bundle.exists()
 
@@ -432,7 +443,7 @@ def test_help_prints_the_usage(kit):
     assert kit.calls() == []
 
 
-def test_uninstall_removes_app_and_shortcut_keeps_the_instance(kit):
+def test_uninstall_removes_the_drthimble_bundle(kit):
     assert kit.run().returncode == 0
     kit.wait_for_start()
     instance = kit.home / "Library" / "Application Support" / "spine"
@@ -450,6 +461,19 @@ def test_uninstall_removes_app_and_shortcut_keeps_the_instance(kit):
     if sys.platform == "darwin":
         assert str(instance) in out.stdout
         assert str(thalamus_instance) in out.stdout
+
+
+@darwin_only
+@pytest.mark.parametrize("args", [(), ("--uninstall",)])
+def test_an_old_spine_bundle_is_left_alone(kit, args):
+    old = kit.home / "Applications" / "Spine.app"
+    (old / "Contents").mkdir(parents=True)
+    (old / "Contents" / "Info.plist").write_text("old", encoding="utf-8")
+    out = kit.run(*args)
+    assert out.returncode == 0, out.stderr
+    if not args:
+        kit.wait_for_start()
+    assert (old / "Contents" / "Info.plist").read_text(encoding="utf-8") == "old"
 
 
 def test_uninstall_removes_thalamus(kit):
