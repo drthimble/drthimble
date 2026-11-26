@@ -155,6 +155,12 @@ change to any of them on their side needs a change here:
   pin (`--python '3.14'`, with `UV_PYTHON_PREFERENCE=only-managed`).
 - **uv tools** `spine` and `thalamus` (`uv tool install --force`, `uv tool uninstall`), with the
   commands `spine`, `spine-app` and `thalamus`.
+- **One bin folder:** both tools land in the same uv tool bin folder (`uv tool dir --bin`).
+  Spine's app finds `thalamus`, and Thalamus finds `spine-app`, next to its own program first,
+  because a start from the bundle or the Start menu has no PATH with that folder in it.
+- **`spine-app` is a gui-script** (`[project.gui-scripts]`): on Windows `spine-app.exe` opens
+  no console window, and `install.ps1` waits for it and reads its exit code with
+  `Start-Process -Wait`, which only a GUI program needs.
 - **Extra** `spine[app]`: Spine's wheel is installed with it.
 - **`spine-app --quit`:** rc 0 when Spine has stopped or was not running; rc 2 when it did not
   stop or its instance could not be read (the installer stops); any other rc means `spine-app`
@@ -162,6 +168,9 @@ change to any of them on their side needs a change here:
 - **`thalamus app --quit`:** a failure does not hold the installer up; it says so and goes on.
 - **Starting Thalamus by hand:** `thalamus app --include <spine.toml>` once, then
   `thalamus app`.
+- **Spine starts Thalamus** with `thalamus app --include <spine.toml> --no-browser` (the switch
+  `[app] thalamus` and the card **Agent access** on its overview); Spine's side of this is in
+  its `docs/app.md`.
 - **Instance folders**, which the installers name and never touch: on macOS
   `~/Library/Application Support/spine` and `.../thalamus`, on Linux `$XDG_DATA_HOME/spine` and
   `.../thalamus` (or below `~/.local/share`), on Windows `%LOCALAPPDATA%\spine` and
