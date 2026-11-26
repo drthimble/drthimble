@@ -152,7 +152,7 @@ quit_app() {
     "$bin/spine-app" --quit || quit_rc=$?
     case $quit_rc in
         0) ;;
-        2) die "Spine did not stop, or its instance folder could not be read (spine-app --quit: rc 2); quit it with Beenden and run this script again" ;;
+        2) die "Spine did not stop, or its instance folder could not be read (spine-app --quit: rc 2); quit it with Quit (Beenden) and run this script again" ;;
         *) die "could not run spine-app --quit (rc $quit_rc). If Spine is not running, remove the broken installation with \"$uv\" tool uninstall spine and run this script again" ;;
     esac
 }

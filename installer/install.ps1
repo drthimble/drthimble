@@ -264,7 +264,7 @@ function Stop-RunningApp([string]$App, [string]$Bin, [string]$Uv) {
     $process = Start-Process -FilePath $App -ArgumentList '--quit' -WorkingDirectory $Bin -Wait -PassThru
     $rc = $process.ExitCode
     if ($rc -eq 2) {
-        Die 'Spine did not stop, or its instance folder could not be read (spine-app --quit: rc 2); quit it with Beenden and run this script again'
+        Die 'Spine did not stop, or its instance folder could not be read (spine-app --quit: rc 2); quit it with Quit (Beenden) and run this script again'
     }
     if ($rc -ne 0) {
         Die "could not run spine-app --quit (rc $rc). If Spine is not running, remove the broken installation with `"$Uv`" tool uninstall spine and run this script again"
@@ -347,7 +347,7 @@ function Install-DrThimble {
     # cannot replace: spine-app --quit cancels a running command, but one of an app ended
     # otherwise (the Task Manager, a crash) may run on. A failed install may also leave the
     # environment half removed.
-    $installHint = "If Windows reported a file in use, a run of Spine may still be going on: wait a few minutes (or sign out of Windows and in again) and run this script again; to update during a run, quit Spine first with Beenden -> Lauf abbrechen und beenden. If it keeps failing, remove the installation with `"$uv`" tool uninstall spine and run this script again; your data stay."
+    $installHint = "If Windows reported a file in use, a run of Spine may still be going on: wait a few minutes (or sign out of Windows and in again) and run this script again; to update during a run, quit Spine first with Quit -> Cancel the run and quit (Beenden -> Lauf abbrechen und beenden). If it keeps failing, remove the installation with `"$uv`" tool uninstall spine and run this script again; your data stay."
     # The same for Thalamus: a Thalamus that did not quit (Stop-Thalamus goes on) keeps its files
     # in use.
     $thalamusHint = "If Windows reported a file in use, Thalamus may still be running: quit it on its page or with Stop (Stoppen) on the overview of Spine (or sign out of Windows and in again) and run this script again. If it keeps failing, remove its installation with `"$uv`" tool uninstall thalamus and run this script again; your data stay."

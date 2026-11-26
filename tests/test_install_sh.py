@@ -337,7 +337,7 @@ def test_failing_thalamus_quit_does_not_stop_the_install(kit, args):
 
 
 QUIT_RC2 = ("install.sh: Spine did not stop, or its instance folder could not be read "
-            "(spine-app --quit: rc 2); quit it with Beenden and run this script again\n")
+            "(spine-app --quit: rc 2); quit it with Quit (Beenden) and run this script again\n")
 
 
 def _quit_failed(kit: Kit, rc: int) -> str:
