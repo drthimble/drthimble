@@ -32,6 +32,9 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+# What main() says when running uv raises FileNotFoundError (there is no uv on PATH).
+_UV_MISSING = ("build_zip.py: uv is missing; install it (https://docs.astral.sh/uv/) and run "
+               "this again")
 INSTALLER = ROOT / "installer"
 
 # The extras each part is installed with (install.sh and install.ps1 install spine[app]); its
@@ -119,9 +122,10 @@ def has_uncommitted_changes(checkout: Path) -> bool:
 
 def stamp_version(text: str, build: str) -> str:
     """The text of a pyproject.toml with version = "<release>" in its [project] table turned
-    into "<release>+<build>" (a local version of PEP 440, in the same quotes). Raises ValueError when its [project] has no version (or one with a quote or space
-    in it) or the release already has a local version (a +); its message names no file, the
-    caller knows which checkout the text was exported from."""
+    into "<release>+<build>" (a local version of PEP 440, in the same quotes). Raises
+    ValueError when its [project] has no version (or one with a quote or space in it) or the
+    release already has a local version (a +); its message names no file, the caller knows
+    which checkout the text was exported from."""
     table = _PROJECT_TABLE.search(text)
     match = None if table is None else _VERSION.search(table.group(1))
     if match is None:
@@ -248,10 +252,10 @@ def assemble(build: str, spine_wheel: Path, thalamus_wheel: Path, spine_constrai
     spine-constraints.txt and thalamus-constraints.txt, with LF, which the install scripts pass
     to uv tool install -c), the three install scripts and README.txt (in all four `{build}`
     replaced by build, `{spine_version}` and `{thalamus_version}` by the releases in the
-    wheels' names, without their +<build>) and the icons, all from INSTALLER. An existing zip of that name is replaced; an interrupted run
-    leaves it as it was. Raises ValueError, before anything is written, when a name is not that
-    of a pure-Python wheel of its project (spine-<version>-py3-none-any.whl,
-    thalamus-<version>-py3-none-any.whl)."""
+    wheels' names, without their +<build>) and the icons, all from INSTALLER. An existing zip
+    of that name is replaced; an interrupted run leaves it as it was. Raises ValueError, before
+    anything is written, when a name is not that of a pure-Python wheel of its project
+    (spine-<version>-py3-none-any.whl, thalamus-<version>-py3-none-any.whl)."""
     spine_match = _SPINE_WHEEL.match(spine_wheel.name)
     if spine_match is None:
         raise ValueError(f"not a spine wheel: {spine_wheel.name} "
@@ -375,44 +379,46 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             exports.append((title, name, given, export, stamped))
         wheels, constraints = [], []
-        try:
-            # Both locks checked and exported before the releases are stamped (uv lock --check
-            # takes the stamped version for a change of the project) and before either wheel
-            # is built.
-            for title, name, given, export, _ in exports:
-                try:
-                    check_lock(export)
-                except subprocess.CalledProcessError as exc:
-                    print(f"build_zip.py: the uv.lock of {title} in {given} is out of date with "
-                          f"its pyproject.toml (uv lock --check: rc {exc.returncode}, its "
-                          "output is above); run uv lock there and commit uv.lock",
-                          file=sys.stderr)
-                    return 2
-                try:
-                    data = export_constraints(export, _EXTRAS[name])
-                except subprocess.CalledProcessError as exc:
-                    print(f"build_zip.py: uv export of {title} (exported from {given}) failed "
-                          f"(rc {exc.returncode}); its output is above", file=sys.stderr)
-                    return 2
-                constraints.append(export.parent / f"{name}-constraints.txt")
-                constraints[-1].write_bytes(data)
-            for title, _, given, export, stamped in exports:
-                (export / "pyproject.toml").write_text(stamped, encoding="utf-8")
-                out = export.parent / "dist"
-                out.mkdir()
-                try:
-                    wheels.append(build_wheel(out, export))
-                except subprocess.CalledProcessError as exc:
-                    print(f"build_zip.py: uv build of {title} (exported from {given}) failed "
-                          f"(rc {exc.returncode}); its output is above", file=sys.stderr)
-                    return 2
-                except RuntimeError as exc:
-                    print(f"build_zip.py: {exc}", file=sys.stderr)
-                    return 2
-        except FileNotFoundError:
-            print("build_zip.py: uv is missing; install it (https://docs.astral.sh/uv/) "
-                  "and run this again", file=sys.stderr)
-            return 2
+        # Both locks checked and exported before the releases are stamped (uv lock --check takes
+        # the stamped version for a change of the project) and before either wheel is built.
+        for title, name, given, export, _ in exports:
+            try:
+                check_lock(export)
+            except FileNotFoundError:
+                print(_UV_MISSING, file=sys.stderr)
+                return 2
+            except subprocess.CalledProcessError as exc:
+                print(f"build_zip.py: the uv.lock of {title} in {given} is out of date with its "
+                      f"pyproject.toml (uv lock --check: rc {exc.returncode}, its output is "
+                      "above); run uv lock there and commit uv.lock", file=sys.stderr)
+                return 2
+            try:
+                data = export_constraints(export, _EXTRAS[name])
+            except FileNotFoundError:
+                print(_UV_MISSING, file=sys.stderr)
+                return 2
+            except subprocess.CalledProcessError as exc:
+                print(f"build_zip.py: uv export of {title} (exported from {given}) failed "
+                      f"(rc {exc.returncode}); its output is above", file=sys.stderr)
+                return 2
+            constraints.append(export.parent / f"{name}-constraints.txt")
+            constraints[-1].write_bytes(data)
+        for title, _, given, export, stamped in exports:
+            (export / "pyproject.toml").write_text(stamped, encoding="utf-8")
+            out = export.parent / "dist"
+            out.mkdir()
+            try:
+                wheels.append(build_wheel(out, export))
+            except FileNotFoundError:
+                print(_UV_MISSING, file=sys.stderr)
+                return 2
+            except subprocess.CalledProcessError as exc:
+                print(f"build_zip.py: uv build of {title} (exported from {given}) failed "
+                      f"(rc {exc.returncode}); its output is above", file=sys.stderr)
+                return 2
+            except RuntimeError as exc:
+                print(f"build_zip.py: {exc}", file=sys.stderr)
+                return 2
         try:
             print(assemble(build, wheels[0], wheels[1], constraints[0], constraints[1],
                            args.out_dir))
@@ -420,6 +426,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"build_zip.py: {exc}", file=sys.stderr)
             return 2
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

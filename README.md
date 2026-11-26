@@ -33,9 +33,9 @@ The script first names itself (the full name and the zip's build). It checks for
 fetches [uv](https://docs.astral.sh/uv/) when it is missing, quits a running Spine
 (`spine-app --quit`) and a running Thalamus (`thalamus app --quit`), installs each wheel into an
 environment of its own with a Python 3.14 that uv fetches and manages itself (it never uses a
-Python the machine has installed) and exactly the package versions in its constraints file (every
-install of one zip gets the same packages), makes the shortcut **Dr.Thimble** and starts Spine. From then
-on, start Dr.Thimble with that shortcut; it opens Spine.
+Python the machine has installed) and exactly the package versions in its constraints file
+(every install of one zip gets the same packages), makes the shortcut **Dr.Thimble** and starts
+Spine. From then on, start Dr.Thimble with that shortcut; it opens Spine.
 
 - **macOS:** the shortcut is `~/Applications/DrThimble.app` (shown as Dr.Thimble; also in
   Launchpad and Spotlight).
@@ -127,13 +127,13 @@ Before it builds anything, the script checks the Python pin: the floor of `requi
 Python, the pin in both installers moves with it, or there is no zip.
 
 The script needs git and uv on `PATH`. It builds both wheels (`uv build`, in each export), puts
-them and the constraints into the zip with the files of `installer/`, fills in the build and the releases (`{build}`,
-`{spine_version}` and `{thalamus_version}` in the scripts and `README.txt`; the releases without
-the build), sets the line endings of the scripts itself, and prints the zip's path. When a path
-is no checkout of its project, the pin does not match, a checkout has uncommitted changes or is
-no git checkout, its `uv.lock` is not committed or out of date, git or uv is missing or an
-export or a build fails, it says so in one line and stops with
-rc 2; the out folder is then not touched.
+them and the constraints into the zip with the files of `installer/`, fills in the build and the
+releases (`{build}`, `{spine_version}` and `{thalamus_version}` in the scripts and `README.txt`;
+the releases without the build), sets the line endings of the scripts itself, and prints the zip's
+path. When a path is no checkout of its project, the pin does not match, a checkout has uncommitted
+changes or is no git checkout, its `uv.lock` is not committed or out of date, git or uv is missing
+or an export or a build fails, it says so in one line and stops with rc 2; the out folder is then
+not touched.
 
 ## Icons
 
