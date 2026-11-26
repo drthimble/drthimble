@@ -1,11 +1,11 @@
-"""Builds the app icons from the logo, spine_app/web/static/spine-logo.svg:
+"""Builds the bundle icon from the logo, icon/drthimble-logo.svg:
 
-- tools/installer/spine.icns, the icon of ~/Applications/Spine.app (install.sh puts it into the
-  bundle; build_app_zip.py puts it into the zip), and
-- spine_app/web/static/spine.ico, the icon of the Start menu entry on Windows (install.ps1 points
-  the shortcut at the installed copy) and the favicon for browsers without SVG favicons.
+- installer/drthimble.icns, the icon of ~/Applications/DrThimble.app (install.sh puts it into
+  the bundle; build_zip.py puts it into the zip), and
+- installer/drthimble.ico, the icon of the Start menu shortcut DrThimble.lnk on Windows
+  (install.ps1 points the shortcut at the installed copy).
 
-    python3 icon/build_app_icons.py
+    python3 icon/build_icons.py
 
 macOS only: Google Chrome renders the SVG (headless, each size from the vector, so the small
 sizes stay sharp; CHROME names another Chrome binary) and iconutil makes the .icns. Run it again
@@ -24,9 +24,9 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LOGO = ROOT / "spine_app" / "web" / "static" / "spine-logo.svg"
-ICNS = ROOT / "tools" / "installer" / "spine.icns"
-ICO = ROOT / "spine_app" / "web" / "static" / "spine.ico"
+LOGO = ROOT / "icon" / "drthimble-logo.svg"
+ICNS = ROOT / "installer" / "drthimble.icns"
+ICO = ROOT / "installer" / "drthimble.ico"
 CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 
 # iconutil's names in an .iconset and their pixel sizes.
@@ -69,19 +69,19 @@ def ico(pngs: list[tuple[int, bytes]]) -> bytes:
 
 def main() -> int:
     if sys.platform != "darwin" or shutil.which("iconutil") is None:
-        print("build_app_icons.py: needs macOS (iconutil)", file=sys.stderr)
+        print("build_icons.py: needs macOS (iconutil)", file=sys.stderr)
         return 2
     if not Path(CHROME).is_file():
-        print(f"build_app_icons.py: no Chrome at {CHROME}; set CHROME", file=sys.stderr)
+        print(f"build_icons.py: no Chrome at {CHROME}; set CHROME", file=sys.stderr)
         return 2
-    with tempfile.TemporaryDirectory(prefix="spine-icons-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="drthimble-icons-") as tmp:
         work = Path(tmp)
         rendered: dict[int, bytes] = {}
         for size in sorted(set(ICNS_SIZES.values()) | set(ICO_SIZES)):
             png = work / f"{size}.png"
             render(size, png, work)
             rendered[size] = png.read_bytes()
-        iconset = work / "spine.iconset"
+        iconset = work / "drthimble.iconset"
         iconset.mkdir()
         for name, size in ICNS_SIZES.items():
             (iconset / name).write_bytes(rendered[size])
