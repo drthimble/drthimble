@@ -1,10 +1,13 @@
-"""build_zip.py: assemble() against small fake wheels, main() against a missing uv and a stub uv
-(a sh script that writes fake wheels), so no test runs the real build."""
+"""build_zip.py: assemble() against small fake wheels, main() against small git repositories
+(the checkouts) and a missing uv, a stub uv (a sh script that writes fake wheels) or a fake
+build_wheel, so no test runs the real build."""
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -14,15 +17,20 @@ _spec = importlib.util.spec_from_file_location("build_zip", ROOT / "build_zip.py
 build_zip = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(build_zip)
 
-VERSION = "0.2.0"
-FOLDER = f"DrThimble-{VERSION}"
+# 26.11.2026 15:07, as build_number() writes it. The two parts have different releases, so
+# that a mix-up shows.
+NOW = datetime(2026, 11, 26, 15, 7, 41)
+BUILD = "26k26p07"
+SPINE_RELEASE = "2.0.0rc1"
+THALAMUS_RELEASE = "2.1.0"
+FOLDER = f"DrThimble-{BUILD}"
 ZIP = f"{FOLDER}.zip"
-WHEEL = "spine-0.1.0-py3-none-any.whl"
-THALAMUS_WHEEL = "thalamus-0.3.0-py3-none-any.whl"
+WHEEL = f"spine-{SPINE_RELEASE}+{BUILD}-py3-none-any.whl"
+THALAMUS_WHEEL = f"thalamus-{THALAMUS_RELEASE}+{BUILD}-py3-none-any.whl"
 TEXTS = ["install.sh", "install.ps1", "install.cmd", "README.txt"]
 ICONS = ["drthimble.icns", "drthimble.ico"]
 FILES = {WHEEL, THALAMUS_WHEEL, *TEXTS, *ICONS}
-PLACEHOLDERS = ["{version}", "{spine_version}", "{thalamus_version}"]
+PLACEHOLDERS = ["{build}", "{version}", "{spine_version}", "{thalamus_version}"]
 posix_only = pytest.mark.skipif(os.name == "nt", reason="the stub uv is a sh script")
 
 
@@ -35,7 +43,7 @@ def _fake_wheel(folder: Path, name: str = WHEEL) -> Path:
 def _assemble(tmp_path: Path, thalamus: str = THALAMUS_WHEEL) -> zipfile.ZipFile:
     out = tmp_path / "out"
     out.mkdir()
-    path = build_zip.assemble(VERSION, _fake_wheel(tmp_path), _fake_wheel(tmp_path, thalamus),
+    path = build_zip.assemble(BUILD, _fake_wheel(tmp_path), _fake_wheel(tmp_path, thalamus),
                               out)
     assert path == out / ZIP
     return zipfile.ZipFile(path)
@@ -43,20 +51,39 @@ def _assemble(tmp_path: Path, thalamus: str = THALAMUS_WHEEL) -> zipfile.ZipFile
 
 def _filled(data: bytes) -> bytes:
     """data with the placeholders replaced as _assemble() has them replaced."""
-    for placeholder, value in (("{version}", VERSION), ("{spine_version}", "0.1.0"),
-                               ("{thalamus_version}", "0.3.0")):
+    for placeholder, value in (("{build}", BUILD), ("{spine_version}", SPINE_RELEASE),
+                               ("{thalamus_version}", THALAMUS_RELEASE)):
         data = data.replace(placeholder.encode(), value.encode())
     return data
 
 
-def _checkout(folder: Path, name: str, requires: str | None = ">=3.14") -> Path:
-    """A folder with the pyproject.toml of a checkout of the project name, with requires-python
-    = requires (none when None)."""
+def _git(folder: Path, *args: str) -> None:
+    # Name, mail and no signing given here, so that the user's git config does not matter.
+    subprocess.run(["git", "-C", str(folder), "-c", "user.name=Test", "-c", "user.email=t@t",
+                    "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+
+
+def _commit_all(folder: Path) -> None:
+    _git(folder, "init", "-q")
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "-q", "-m", "state to ship")
+
+
+def _checkout(folder: Path, name: str, requires: str | None = ">=3.14",
+              release: str | None = None, git: bool = True) -> Path:
+    """A git repository with one commit of the pyproject.toml of a checkout of the project name,
+    with version = release (Spine's or Thalamus's release by default) and requires-python =
+    requires (none when None), plus a tracked README.md; with git=False only the folder."""
     folder.mkdir()
+    if release is None:
+        release = SPINE_RELEASE if name == "spine" else THALAMUS_RELEASE
     line = "" if requires is None else f'requires-python = "{requires}"\n'
     (folder / "pyproject.toml").write_text(
-        f'[project]\nname = "{name}"\nversion = "0.1.0"\n{line}\n'
+        f'[project]\nname = "{name}"\nversion = "{release}"\n{line}\n'
         f'[project.scripts]\n{name} = "{name}.cli:main"\n', encoding="utf-8")
+    (folder / "README.md").write_text(f"# {name}\n", encoding="utf-8")
+    if git:
+        _commit_all(folder)
     return folder
 
 
@@ -68,13 +95,52 @@ def _checkouts(tmp_path: Path, **requires: str | None) -> tuple[Path, Path]:
             _checkout(tmp_path / "two", "thalamus", requires.get("thalamus", ">=3.14")))
 
 
+class _FixedNow(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return NOW
+
+
+@pytest.fixture(autouse=True)
+def fixed_now(monkeypatch, tmp_path):
+    """main() runs at NOW, so its build is BUILD; and git never looks for a repository above
+    tmp_path (a folder without git there stays one)."""
+    monkeypatch.setattr(build_zip, "datetime", _FixedNow)
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+
+
+def _git_only(folder: Path) -> Path:
+    """folder, holding nothing but a link to the real git: a PATH entry for git without uv."""
+    folder.mkdir()
+    (folder / "git").symlink_to(shutil.which("git"))
+    return folder
+
+
+def _fake_build_wheel(built: list):
+    """A stand-in for build_wheel: writes <name>-<version>-py3-none-any.whl with the name and
+    version of the pyproject.toml in the folder it builds (and appends (folder, the text of its
+    pyproject.toml) to built)."""
+    def build_wheel(out_dir: Path, project: Path) -> Path:
+        text = (project / "pyproject.toml").read_text(encoding="utf-8")
+        built.append((project, text))
+        name = re.search(r'^name = "(.*)"$', text, re.MULTILINE).group(1)
+        version = re.search(r'^version = "(.*)"$', text, re.MULTILINE).group(1)
+        wheel = out_dir / f"{name}-{version}-py3-none-any.whl"
+        wheel.write_bytes(f"wheel of {name}".encode())
+        return wheel
+    return build_wheel
+
+
 @pytest.fixture
 def uv_calls(monkeypatch):
-    """Records every subprocess.run of build_zip (the uv builds) instead of running it."""
+    """Records every uv run of build_zip (the builds) instead of running it; git runs."""
     calls = []
+    real_run = subprocess.run
 
-    def run(*args, **kwargs):
-        calls.append(args)
+    def run(cmd, *args, **kwargs):
+        if cmd[0] != "uv":
+            return real_run(cmd, *args, **kwargs)
+        calls.append(cmd)
         raise AssertionError("uv must not be called")
 
     monkeypatch.setattr(build_zip.subprocess, "run", run)
@@ -99,7 +165,7 @@ def test_an_existing_zip_is_replaced(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     (out / ZIP).write_bytes(b"stale")
-    path = build_zip.assemble(VERSION, _fake_wheel(tmp_path),
+    path = build_zip.assemble(BUILD, _fake_wheel(tmp_path),
                               _fake_wheel(tmp_path, THALAMUS_WHEEL), out)
     with zipfile.ZipFile(path) as z:
         assert z.testzip() is None
@@ -147,15 +213,16 @@ def test_line_endings_do_not_depend_on_the_checkout(tmp_path, monkeypatch):
         assert b"\r\r" not in cmd and b"\n" not in cmd.replace(b"\r\n", b"")
 
 
-def test_readme_names_all_three_versions(tmp_path):
+def test_zip_names_the_build_and_both_releases(tmp_path):
     with _assemble(tmp_path) as z:
         readme = z.read(f"{FOLDER}/README.txt").decode("utf-8")
-    assert readme.startswith(f"Dr.Thimble {VERSION}: "
+    assert readme.startswith(f"Dr.Thimble build {BUILD}: "
                              "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine\n")
-    assert "Spine 0.1.0" in readme
-    assert "Thalamus 0.3.0" in readme
-    assert WHEEL in readme
-    assert THALAMUS_WHEEL in readme
+    # The releases without the build, which the wheels carry as their local version.
+    assert f"Spine {SPINE_RELEASE}" in readme
+    assert f"Thalamus {THALAMUS_RELEASE}" in readme
+    assert not re.search(r"(Spine|Thalamus) [0-9][^\s]*\+", readme)
+    assert "spine-*.whl" in readme and "thalamus-*.whl" in readme
 
 
 def test_no_placeholder_is_left_in_the_zip(tmp_path):
@@ -166,12 +233,12 @@ def test_no_placeholder_is_left_in_the_zip(tmp_path):
                 assert placeholder not in data, (name, placeholder)
 
 
-def test_install_scripts_get_drthimbles_version(tmp_path):
+def test_install_scripts_get_the_build(tmp_path):
     with _assemble(tmp_path) as z:
         sh = z.read(f"{FOLDER}/install.sh").decode("utf-8")
         ps1 = z.read(f"{FOLDER}/install.ps1").decode("ascii")
-    assert f"\ndrthimble_version='{VERSION}'\n" in sh
-    assert f"\r\n$drthimbleVersion = '{VERSION}'\r\n" in ps1
+    assert f"\ndrthimble_build='{BUILD}'\n" in sh
+    assert f"\r\n$drthimbleBuild = '{BUILD}'\r\n" in ps1
 
 
 @pytest.mark.parametrize("name", ["other-1.0-py3-none-any.whl",
@@ -180,7 +247,7 @@ def test_install_scripts_get_drthimbles_version(tmp_path):
 def test_wheel_name_must_match(tmp_path, name):
     out = tmp_path / "out"
     with pytest.raises(ValueError, match="spine wheel"):
-        build_zip.assemble(VERSION, _fake_wheel(tmp_path, name),
+        build_zip.assemble(BUILD, _fake_wheel(tmp_path, name),
                            _fake_wheel(tmp_path, THALAMUS_WHEEL), out)
     # Nothing written, not even the folder.
     assert not out.exists()
@@ -192,23 +259,21 @@ def test_thalamus_wheel_name_must_match(tmp_path, name):
     out = tmp_path / "out"
     (tmp_path / "t").mkdir()
     with pytest.raises(ValueError, match="thalamus wheel"):
-        build_zip.assemble(VERSION, _fake_wheel(tmp_path), _fake_wheel(tmp_path / "t", name),
+        build_zip.assemble(BUILD, _fake_wheel(tmp_path), _fake_wheel(tmp_path / "t", name),
                            out)
     assert not out.exists()
 
 
 def test_assemble_creates_the_out_folder(tmp_path):
     out = tmp_path / "a" / "b"
-    path = build_zip.assemble(VERSION, _fake_wheel(tmp_path),
+    path = build_zip.assemble(BUILD, _fake_wheel(tmp_path),
                               _fake_wheel(tmp_path, THALAMUS_WHEEL), out)
     assert path == out / ZIP
 
 
 def test_build_reports_a_missing_uv(tmp_path, monkeypatch, capsys):
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    monkeypatch.setenv("PATH", str(empty))
     spine, thalamus = _checkouts(tmp_path)
+    monkeypatch.setenv("PATH", str(_git_only(tmp_path / "git only")))
     assert build_zip.main(["--spine", str(spine), "--thalamus", str(thalamus),
                            "--out-dir", str(tmp_path / "out")]) == 2
     captured = capsys.readouterr()
@@ -228,8 +293,9 @@ def _stub_uv(folder: Path, body: str) -> None:
 @posix_only
 def test_build_reports_a_failed_build(tmp_path, monkeypatch, capsys):
     _stub_uv(tmp_path / "stubs", "echo 'build backend failed' >&2\nexit 1\n")
-    monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:/usr/bin:/bin")
     spine, thalamus = _checkouts(tmp_path)
+    monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:{_git_only(tmp_path / 'git only')}:"
+                               "/usr/bin:/bin")
     assert build_zip.main(["--spine", str(spine), "--thalamus", str(thalamus),
                            "--out-dir", str(tmp_path / "out")]) == 2
     captured = capsys.readouterr()
@@ -238,71 +304,66 @@ def test_build_reports_a_failed_build(tmp_path, monkeypatch, capsys):
     assert not (tmp_path / "out").exists()
 
 
-# The stub logs its working folder and arguments (one line per call) and writes an sdist and the
-# given wheels into the folder after --out-dir: $SPINE_WHEELS when it runs in $SPINE,
-# $THALAMUS_WHEELS when it runs in $THALAMUS, else $WHEELS.
+# The stub logs its working folder, its arguments and the version line of the pyproject.toml
+# there (one line per call) and writes an sdist and the given wheels into the folder after
+# --out-dir: $SPINE_WHEELS when that pyproject.toml names spine, $THALAMUS_WHEELS when it names
+# thalamus, else $WHEELS.
 _WRITE_WHEELS = """\
-printf '%s|%s\\n' "$PWD" "$*" >> "$LOG"
+printf '%s|%s|%s\\n' "$PWD" "$*" "$(grep '^version' pyproject.toml 2>/dev/null)" >> "$LOG"
 wheels=$WHEELS
-if [ "$PWD" = "$SPINE" ]; then wheels=$SPINE_WHEELS; fi
-if [ "$PWD" = "$THALAMUS" ]; then wheels=$THALAMUS_WHEELS; fi
+if grep -q '^name = "spine"$' pyproject.toml 2>/dev/null; then wheels=$SPINE_WHEELS; fi
+if grep -q '^name = "thalamus"$' pyproject.toml 2>/dev/null; then wheels=$THALAMUS_WHEELS; fi
 while [ "$1" != --out-dir ]; do shift; done
 touch "$2/project-0.1.0.tar.gz"
 for name in $wheels; do printf "wheel of $name" > "$2/$name"; done
 """
 
 
-def _use_stub(tmp_path: Path, monkeypatch, spine: Path, thalamus: Path,
-              spine_wheels: str = WHEEL) -> Path:
-    """Puts the stub uv first on PATH, building spine_wheels in spine and THALAMUS_WHEEL in
-    thalamus; returns its log."""
+def _use_stub(tmp_path: Path, monkeypatch, spine_wheels: str = WHEEL) -> Path:
+    """Puts the stub uv first on PATH (then git), building spine_wheels for Spine and
+    THALAMUS_WHEEL for Thalamus; returns its log."""
     _stub_uv(tmp_path / "stubs", _WRITE_WHEELS)
-    monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:/usr/bin:/bin")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:{_git_only(tmp_path / 'git only')}:"
+                               "/usr/bin:/bin")
     monkeypatch.setenv("LOG", str(tmp_path / "uv.log"))
     monkeypatch.setenv("WHEELS", "")
-    monkeypatch.setenv("SPINE", str(spine.resolve()))
     monkeypatch.setenv("SPINE_WHEELS", spine_wheels)
-    monkeypatch.setenv("THALAMUS", str(thalamus.resolve()))
     monkeypatch.setenv("THALAMUS_WHEELS", THALAMUS_WHEEL)
     return tmp_path / "uv.log"
 
 
 @posix_only
 def test_main_builds_both_checkouts(tmp_path, monkeypatch, capsys):
-    real_root = build_zip.ROOT
-    # The zip's version is the one in ROOT's pyproject.toml (one no other test uses).
-    root = tmp_path / "root"
-    root.mkdir()
-    (root / "pyproject.toml").write_text('[project]\nname = "drthimble"\nversion = "0.9.1"\n',
-                                         encoding="utf-8")
-    monkeypatch.setattr(build_zip, "ROOT", root)
     spine = _checkout(tmp_path / "spine checkout", "spine").resolve()
     thalamus = _checkout(tmp_path / "thalamus checkout", "thalamus").resolve()
-    log = _use_stub(tmp_path, monkeypatch, spine, thalamus)
+    log = _use_stub(tmp_path, monkeypatch)
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "out dir"
     # Relative paths are taken from the folder the script is started in.
     assert build_zip.main(["--spine", "spine checkout", "--thalamus", "thalamus checkout",
                            "--out-dir", str(out)]) == 0
-    assert capsys.readouterr().out == f"{out / 'DrThimble-0.9.1.zip'}\n"
-    assert sorted(p.name for p in out.iterdir()) == ["DrThimble-0.9.1.zip"]
-    calls = [line.split("|", 1) for line in log.read_text(encoding="utf-8").splitlines()]
-    cwds = sorted(cwd for cwd, _ in calls)
-    assert cwds == sorted([str(spine), str(thalamus)])
-    assert str(real_root) not in cwds
+    assert capsys.readouterr().out == f"{out / ZIP}\n"
+    assert sorted(p.name for p in out.iterdir()) == [ZIP]
+    calls = [line.split("|") for line in log.read_text(encoding="utf-8").splitlines()]
+    # uv builds the stamped exports, never a checkout, nor this repository.
+    assert sorted(version for _, _, version in calls) == sorted([
+        f'version = "{SPINE_RELEASE}+{BUILD}"', f'version = "{THALAMUS_RELEASE}+{BUILD}"'])
+    for cwd, _, _ in calls:
+        assert cwd not in (str(spine), str(thalamus), str(build_zip.ROOT))
+        assert not cwd.startswith(str(tmp_path))
     # Not --wheel: uv builds the wheel from the sdist, never from the tree (a stale build/lib).
-    for _, args in calls:
+    for _, args, _ in calls:
         assert args.split()[:2] == ["build", "--out-dir"]
-    with zipfile.ZipFile(out / "DrThimble-0.9.1.zip") as z:
-        assert z.read(f"DrThimble-0.9.1/{WHEEL}") == f"wheel of {WHEEL}".encode()
-        assert z.read(f"DrThimble-0.9.1/{THALAMUS_WHEEL}") == f"wheel of {THALAMUS_WHEEL}".encode()
+    with zipfile.ZipFile(out / ZIP) as z:
+        assert z.read(f"{FOLDER}/{WHEEL}") == f"wheel of {WHEEL}".encode()
+        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == f"wheel of {THALAMUS_WHEEL}".encode()
 
 
 @posix_only
 def test_a_wheel_of_the_wrong_kind_stops_before_the_out_folder(tmp_path, monkeypatch, capsys):
     spine, thalamus = _checkouts(tmp_path)
-    _use_stub(tmp_path, monkeypatch, spine, thalamus,
-              spine_wheels="spine-0.1.0-cp314-cp314-macosx_14_0_arm64.whl")
+    _use_stub(tmp_path, monkeypatch,
+              spine_wheels=f"spine-{SPINE_RELEASE}+{BUILD}-cp314-cp314-macosx_14_0_arm64.whl")
     assert build_zip.main(["--spine", str(spine), "--thalamus", str(thalamus),
                            "--out-dir", str(tmp_path / "out")]) == 2
     captured = capsys.readouterr()
@@ -456,42 +517,8 @@ def test_disagreeing_installers_stop_before_building(tmp_path, monkeypatch, caps
     assert not (tmp_path / "out").exists()
 
 
-def test_read_version(tmp_path):
-    pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text(f"[project]\nname = 'drthimble'\nversion = '{VERSION}'  # ours\n",
-                         encoding="utf-8")
-    assert build_zip.read_version(pyproject) == VERSION
-
-
-@pytest.mark.parametrize("text", ['[project]\nname = "drthimble"\n',
-                                  '[project]\nname = "x"\n\n[tool.x]\nversion = "1.0"\n',
-                                  '[project]\nversion = "1.0\'\n',
-                                  '[project]\nversion = "1 0"\n'])
-def test_read_version_without_one_is_an_error(tmp_path, text):
-    pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text(text, encoding="utf-8")
-    with pytest.raises(ValueError, match="version"):
-        build_zip.read_version(pyproject)
-
-
-def test_a_root_without_a_version_stops_before_building(tmp_path, monkeypatch, capsys,
-                                                        uv_calls):
-    root = tmp_path / "root"
-    root.mkdir()
-    (root / "pyproject.toml").write_text('[project]\nname = "drthimble"\n', encoding="utf-8")
-    monkeypatch.setattr(build_zip, "ROOT", root)
-    spine, thalamus = _checkouts(tmp_path)
-    assert build_zip.main(["--spine", str(spine), "--thalamus", str(thalamus),
-                           "--out-dir", str(tmp_path / "out")]) == 2
-    err = capsys.readouterr().err
-    assert len(err.splitlines()) == 1
-    assert "version" in err
-    assert uv_calls == []
-    assert not (tmp_path / "out").exists()
-
-
 @posix_only
-@pytest.mark.parametrize("wheels", ["", f"{WHEEL} spine-0.2.0-py3-none-any.whl"])
+@pytest.mark.parametrize("wheels", ["", f"{WHEEL} spine-2.0.0-py3-none-any.whl"])
 def test_build_wheel_wants_exactly_one_wheel(tmp_path, monkeypatch, wheels):
     _stub_uv(tmp_path / "stubs", _WRITE_WHEELS)
     monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:/usr/bin:/bin")
@@ -513,12 +540,12 @@ def test_build_wheel_builds_in_the_given_project(tmp_path, monkeypatch):
     project = project.resolve()
     monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:/usr/bin:/bin")
     monkeypatch.setenv("LOG", str(tmp_path / "uv.log"))
-    monkeypatch.setenv("THALAMUS", str(project))
+    (project / "pyproject.toml").write_text('[project]\nname = "thalamus"\n', encoding="utf-8")
     monkeypatch.setenv("THALAMUS_WHEELS", THALAMUS_WHEEL)
     out = tmp_path / "out"
     out.mkdir()
     assert build_zip.build_wheel(out, project) == out / THALAMUS_WHEEL
-    cwd, args = (tmp_path / "uv.log").read_text(encoding="utf-8").strip().split("|", 1)
+    cwd, args, _ = (tmp_path / "uv.log").read_text(encoding="utf-8").strip().split("|")
     assert cwd == str(project)
     assert args == f"build --out-dir {out}"
 
@@ -540,3 +567,194 @@ def test_the_script_runs_under_the_system_python():
     assert "--out-dir" in out.stdout
     assert "--spine" in out.stdout
     assert "--thalamus" in out.stdout
+
+
+@pytest.mark.parametrize("when,expected", [
+    (datetime(2026, 11, 26, 15, 7), "26k26p07"), (datetime(2026, 1, 1, 0, 5), "26a01a05"),
+    (datetime(2026, 12, 31, 23, 59), "26l31x59")])
+def test_build_number(when, expected):
+    assert build_zip.build_number(when) == expected
+
+
+def test_build_numbers_sort_in_time():
+    # Across a day, a month, a year and from 23:59 to 00:00: sorted as text is sorted in time.
+    ds = [datetime(2026, 12, 31, 23, 59), datetime(2027, 1, 1, 0, 0), datetime(2026, 9, 30, 9, 5),
+          datetime(2026, 10, 1, 10, 0), datetime(2026, 10, 1, 9, 59), datetime(2026, 1, 9, 23, 0),
+          datetime(2026, 1, 10, 0, 0), datetime(2026, 11, 26, 15, 7), datetime(2030, 2, 1, 1, 1)]
+    numbers = [build_zip.build_number(d) for d in sorted(ds)]
+    assert sorted(map(build_zip.build_number, ds)) == numbers
+    assert all(len(n) == 8 for n in numbers)
+
+
+def test_stamp_version(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text('[build-system]\nrequires = ["setuptools>=61"]\n\n'
+                         '[project]\nname = "spine"\nversion = "2.0.0rc1"\n'
+                         'requires-python = ">=3.14"\n\n[tool.x]\nversion = "9"\n',
+                         encoding="utf-8")
+    assert build_zip.stamp_version(pyproject, BUILD) == f"2.0.0rc1+{BUILD}"
+    # Only the version in [project] changes, nothing else.
+    assert pyproject.read_text(encoding="utf-8") == (
+        '[build-system]\nrequires = ["setuptools>=61"]\n\n'
+        f'[project]\nname = "spine"\nversion = "2.0.0rc1+{BUILD}"\n'
+        'requires-python = ">=3.14"\n\n[tool.x]\nversion = "9"\n')
+
+
+def test_stamp_version_keeps_single_quotes(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text("[project]\nname = 'thalamus'\nversion = '2.1.0'  # the release\n",
+                         encoding="utf-8")
+    assert build_zip.stamp_version(pyproject, BUILD) == f"2.1.0+{BUILD}"
+    assert pyproject.read_text(encoding="utf-8") == (
+        f"[project]\nname = 'thalamus'\nversion = '2.1.0+{BUILD}'  # the release\n")
+
+
+def test_stamp_version_refuses_a_local_version(tmp_path):
+    pyproject = tmp_path / "pyproject.toml"
+    text = '[project]\nname = "spine"\nversion = "2.0.0+x"\n'
+    pyproject.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match=r"2\.0\.0\+x"):
+        build_zip.stamp_version(pyproject, BUILD)
+    assert pyproject.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize("text", ['[project]\nname = "spine"\n',
+                                  '[project]\nname = "x"\n\n[tool.x]\nversion = "1.0"\n',
+                                  '[project]\nversion = "1.0\'\n',
+                                  '[project]\nversion = "1 0"\n'])
+def test_stamp_version_without_a_version_is_an_error(tmp_path, text):
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="version"):
+        build_zip.stamp_version(pyproject, BUILD)
+    assert pyproject.read_text(encoding="utf-8") == text
+
+
+def test_export_checkout_takes_only_what_is_committed(tmp_path):
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "a.txt").write_text("committed\n", encoding="utf-8")
+    (checkout / "sub").mkdir()
+    (checkout / "sub" / "b.txt").write_text("also committed\n", encoding="utf-8")
+    _commit_all(checkout)
+    (checkout / "a.txt").write_text("changed\n", encoding="utf-8")
+    (checkout / "new.txt").write_text("not versioned\n", encoding="utf-8")
+    dest = tmp_path / "export"
+    dest.mkdir()
+    build_zip.export_checkout(checkout, dest)
+    assert (dest / "a.txt").read_text(encoding="utf-8") == "committed\n"
+    assert (dest / "sub" / "b.txt").read_text(encoding="utf-8") == "also committed\n"
+    assert not (dest / "new.txt").exists()
+    assert not (dest / ".git").exists()
+
+
+def test_export_checkout_of_a_folder_without_git_is_an_error(tmp_path):
+    folder = _checkout(tmp_path / "plain", "spine", git=False)
+    dest = tmp_path / "export"
+    dest.mkdir()
+    with pytest.raises(RuntimeError, match="git") as exc:
+        build_zip.export_checkout(folder, dest)
+    assert str(folder) in str(exc.value)
+    assert "\n" not in str(exc.value)
+
+
+def test_has_uncommitted_changes(tmp_path):
+    checkout = _checkout(tmp_path / "checkout", "spine")
+    assert not build_zip.has_uncommitted_changes(checkout)
+    (checkout / ".idea").mkdir()
+    (checkout / ".idea" / "workspace.xml").write_text("<x/>", encoding="utf-8")
+    assert not build_zip.has_uncommitted_changes(checkout)
+    (checkout / "README.md").write_text("changed\n", encoding="utf-8")
+    assert build_zip.has_uncommitted_changes(checkout)
+
+
+def _main(tmp_path: Path, spine: Path, thalamus: Path) -> int:
+    return build_zip.main(["--spine", str(spine), "--thalamus", str(thalamus),
+                           "--out-dir", str(tmp_path / "out")])
+
+
+@pytest.mark.parametrize("which", ["spine", "thalamus"])
+@pytest.mark.parametrize("change", ["changed", "staged"])
+def test_uncommitted_changes_stop_before_building(tmp_path, capsys, uv_calls, which, change):
+    spine, thalamus = _checkouts(tmp_path)
+    path = {"spine": spine, "thalamus": thalamus}[which]
+    (path / "README.md").write_text("not committed yet\n", encoding="utf-8")
+    if change == "staged":
+        _git(path, "add", "README.md")
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    assert captured.err == (f"build_zip.py: {path} has uncommitted changes; commit them first: "
+                            "the zip is built from what is committed\n")
+    assert captured.out == ""
+    assert uv_calls == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_untracked_files_do_not_stop_the_build(tmp_path, monkeypatch, capsys):
+    spine, thalamus = _checkouts(tmp_path)
+    for path in (spine, thalamus):
+        (path / ".idea").mkdir()
+        (path / ".idea" / "workspace.xml").write_text("<x/>", encoding="utf-8")
+    built = []
+    monkeypatch.setattr(build_zip, "build_wheel", _fake_build_wheel(built))
+    assert _main(tmp_path, spine, thalamus) == 0, capsys.readouterr().err
+    assert capsys.readouterr().out == f"{tmp_path / 'out' / ZIP}\n"
+    # Not in the export either: only what is committed.
+    for project, _ in built:
+        assert not (project / ".idea").exists()
+
+
+@pytest.mark.parametrize("which", ["spine", "thalamus"])
+def test_a_folder_without_git_stops_with_one_line(tmp_path, capsys, uv_calls, which):
+    spine, thalamus = _checkouts(tmp_path)
+    plain = _checkout(tmp_path / "plain", which, git=False)
+    paths = {"spine": spine, "thalamus": thalamus, which: plain}
+    assert _main(tmp_path, paths["spine"], paths["thalamus"]) == 2
+    captured = capsys.readouterr()
+    assert len(captured.err.splitlines()) == 1
+    assert captured.err.startswith(f"build_zip.py: {plain}")
+    assert "git" in captured.err
+    assert captured.out == ""
+    assert uv_calls == []
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("which", ["spine", "thalamus"])
+def test_a_release_with_a_local_version_stops_before_building(tmp_path, capsys, uv_calls,
+                                                               which):
+    spine = _checkout(tmp_path / "one", "spine",
+                      release="2.0.0rc1+x" if which == "spine" else None)
+    thalamus = _checkout(tmp_path / "two", "thalamus",
+                         release="2.1.0+x" if which == "thalamus" else None)
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    assert len(captured.err.splitlines()) == 1
+    assert "+x" in captured.err
+    assert captured.out == ""
+    assert uv_calls == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_main_stamps_both_wheels_with_one_build(tmp_path, monkeypatch, capsys):
+    spine, thalamus = _checkouts(tmp_path)
+    before = {p: (p / "pyproject.toml").read_text(encoding="utf-8") for p in (spine, thalamus)}
+    built = []
+    monkeypatch.setattr(build_zip, "build_wheel", _fake_build_wheel(built))
+    assert _main(tmp_path, spine, thalamus) == 0, capsys.readouterr().err
+    out = tmp_path / "out"
+    assert capsys.readouterr().out == f"{out / ZIP}\n"
+    # Both from an export (never the checkout itself), each stamped with the one build.
+    projects = [project for project, _ in built]
+    assert len(projects) == 2
+    assert not set(projects) & {spine, thalamus, spine.resolve(), thalamus.resolve()}
+    texts = [text for _, text in built]
+    assert f'version = "{SPINE_RELEASE}+{BUILD}"' in texts[0]
+    assert f'version = "{THALAMUS_RELEASE}+{BUILD}"' in texts[1]
+    # The checkouts stay as they were.
+    for path, text in before.items():
+        assert (path / "pyproject.toml").read_text(encoding="utf-8") == text
+        assert not build_zip.has_uncommitted_changes(path)
+    assert sorted(p.name for p in out.iterdir()) == [ZIP]
+    with zipfile.ZipFile(out / ZIP) as z:
+        assert z.read(f"{FOLDER}/{WHEEL}") == b"wheel of spine"
+        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == b"wheel of thalamus"

@@ -1,6 +1,8 @@
 [project]
 name = "drthimble"
-version = "0.1.0"
+# Only because uv wants a version in [project]. Dr.Thimble has none: each zip has a build
+# number, Spine and Thalamus have their releases (see README.md).
+version = "0"
 description = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine: installs Spine and Thalamus"
 requires-python = ">=3.14"
 

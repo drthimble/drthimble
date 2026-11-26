@@ -234,16 +234,17 @@ def test_ps1_uninstall_removes_the_icon_folder():
 def test_ps1_greets_with_the_full_name():
     text = PS1.read_text(encoding="ascii")
     assert f'$fullName = "{FULL_NAME}"' in text
-    assert "$drthimbleVersion = '{version}'" in text
-    greeting = 'Say "$fullName (Dr.Thimble $drthimbleVersion)"'
+    assert "\n$drthimbleBuild = '{build}'\n" in text
+    assert "{version}" not in text
+    greeting = 'Say "$fullName (Dr.Thimble build $drthimbleBuild)"'
     assert greeting in _function_body("Write-Greeting")
     # The first line of an install and of an uninstall, before any check.
     for name in ("Install-DrThimble", "Uninstall-DrThimble"):
         first = _function_body(name).splitlines()[1].strip()
         assert first == "Write-Greeting", (name, first)
-    # The usage text names Dr.Thimble and its version first.
+    # The usage text names Dr.Thimble and its build first.
     usage = _function_body("Show-Usage")
-    assert '"Dr.Thimble $($drthimbleVersion): installs Spine and Thalamus."' in usage
+    assert '"Dr.Thimble build $($drthimbleBuild): installs Spine and Thalamus."' in usage
 
 
 def test_cmd_names_drthimble():

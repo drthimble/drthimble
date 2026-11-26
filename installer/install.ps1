@@ -18,13 +18,14 @@ param([switch]$Uninstall, [switch]$Help)
 $ErrorActionPreference = 'Stop'
 
 $uvInstaller = 'https://astral.sh/uv/install.ps1'
-# Dr.Thimble's version; build_zip.py fills it in when it builds the zip.
-$drthimbleVersion = '{version}'
+# The build of this zip (its local time, e.g. 26k26p07); build_zip.py fills it in. Dr.Thimble has
+# no version of its own: Spine and Thalamus have their releases, the zip is one build of both.
+$drthimbleBuild = '{build}'
 $fullName = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 
-# $(...) around the version: "$name:" would read as a drive-qualified variable.
+# $(...) around the build: "$name:" would read as a drive-qualified variable.
 function Show-Usage {
-    "Dr.Thimble $($drthimbleVersion): installs Spine and Thalamus."
+    "Dr.Thimble build $($drthimbleBuild): installs Spine and Thalamus."
     ''
     @'
 usage: install.cmd [-Uninstall | -Help]
@@ -300,9 +301,9 @@ function New-Shortcut([string]$Path, [string]$App, [string]$Bin, [string]$Icon) 
     $shortcut.Save()
 }
 
-# The first line of every install and uninstall: what this is, and which version.
+# The first line of every install and uninstall: what this is, and which build.
 function Write-Greeting {
-    Say "$fullName (Dr.Thimble $drthimbleVersion)"
+    Say "$fullName (Dr.Thimble build $drthimbleBuild)"
 }
 
 # Whether $Folder is on the PATH a new window gets: the user and machine PATH from the registry,

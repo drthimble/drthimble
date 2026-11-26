@@ -1,28 +1,33 @@
-"""Builds dist/DrThimble-<version>.zip, the zip that colleagues install Dr.Thimble from.
+"""Builds dist/DrThimble-<build>.zip, the zip that colleagues install Dr.Thimble from.
 
 Dr.Thimble is Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, Spine and Thalamus in one
-package. The zip holds one folder DrThimble-<version>/ with the wheel of Spine and the wheel of
-Thalamus (built from the checkouts given with --spine and --thalamus), install.sh (macOS) with
-drthimble.icns (the icon of its app bundle), install.ps1 plus install.cmd (Windows) with
-drthimble.ico (the icon of its Start menu entry) and README.txt. The version is Dr.Thimble's
-own, the one in pyproject.toml next to this script.
+package. The zip holds one folder DrThimble-<build>/ with the wheel of Spine and the wheel of
+Thalamus, install.sh (macOS) with drthimble.icns (the icon of its app bundle), install.ps1 plus
+install.cmd (Windows) with drthimble.ico (the icon of its Start menu entry) and README.txt. The
+build is the local time of the run (26k26p07: 26.11.2026, 15:07); each wheel is built from what
+is committed in its checkout (--spine, --thalamus), its release stamped with the build
+(2.0.0rc1+26k26p07).
 
     python3 build_zip.py --spine PATH --thalamus PATH [--out-dir DIR]
 
-Standard library only; the wheels are built with uv (uv build), which must be on PATH.
+Standard library only; the checkouts are exported with git, the wheels built with uv (uv build);
+both must be on PATH.
 """
 # Runs under macOS's /usr/bin/python3 (3.9) as well: the PEP 604 annotations stay unevaluated,
 # and pyproject.toml is read with patterns, not tomllib (3.11+).
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -33,8 +38,8 @@ _THALAMUS_WHEEL = re.compile(r"^thalamus-([^-]+)-py3-none-any\.whl$")
 # The [project] table of a pyproject.toml (up to the next table). Its entries are matched with
 # either of TOML's quotes, "…" (basic string) or '…' (literal string), the same one on both sides.
 _PROJECT_TABLE = re.compile(r"^\[project\][ \t]*$(.*?)(?=^\[|\Z)", re.MULTILINE | re.DOTALL)
-# version = "…": the version goes into the zip's name and into single-quoted strings of install.sh
-# and install.ps1, so only the characters of a PEP 440 version pass, no quote and no space.
+# version = "…": only the characters of a PEP 440 version pass, no quote and no space (the
+# stamped one ends up in the wheel's file name).
 _VERSION = re.compile(r'^version[ \t]*=[ \t]*(["\'])([0-9A-Za-z.+!_-]+)\1[ \t]*(#.*)?$',
                       re.MULTILINE)
 _REQUIRES_PYTHON = re.compile(r'^requires-python[ \t]*=[ \t]*(["\'])(.*?)\1', re.MULTILINE)
@@ -55,6 +60,75 @@ _SCRIPTS = [
 ]
 # Binary files, copied as they are.
 _BINARIES = ["drthimble.icns", "drthimble.ico"]
+
+
+def build_number(when: datetime) -> str:
+    """The build number of a zip built at when (local time): the year in two digits, the month
+    as a letter (a for January to l for December), the day in two digits, the hour as a letter
+    (a for 0 to x for 23) and the minute in two digits; 26.11.2026 15:07 gives 26k26p07. Always
+    eight characters, so that the numbers sort as text in the order of time."""
+    return (f"{when.year % 100:02d}{chr(ord('a') + when.month - 1)}{when.day:02d}"
+            f"{chr(ord('a') + when.hour)}{when.minute:02d}")
+
+
+def _git(checkout: Path, *args: str) -> bytes:
+    """The output of git -C checkout <args>. Raises RuntimeError, in one line with git's own
+    reason, when git is missing or fails (e.g. checkout is no git checkout). Without optional
+    locks: git status would otherwise refresh the index of a checkout someone works in."""
+    try:
+        done = subprocess.run(["git", "--no-optional-locks", "-C", str(checkout), *args],
+                              capture_output=True)
+    except FileNotFoundError:
+        raise RuntimeError("git is missing; install it and run this again") from None
+    if done.returncode != 0:
+        lines = done.stderr.decode("utf-8", "replace").strip().splitlines()
+        reason = lines[0] if lines else f"rc {done.returncode}"
+        raise RuntimeError(f"{checkout}: git {args[0]} failed ({reason}); the zip is built "
+                           "from a git checkout")
+    return done.stdout
+
+
+def export_checkout(checkout: Path, dest: Path) -> None:
+    """Unpacks what is committed in checkout (git archive of HEAD) into dest: no uncommitted
+    change, no unversioned file (.idea/, a stale build/) and no .git. Raises RuntimeError, in
+    one line, when git fails (e.g. checkout is no git checkout) or the archive cannot be
+    unpacked."""
+    archive = _git(checkout, "archive", "--format=tar", "HEAD")
+    # No filter=: Python 3.9.6 has none, and 3.14 takes "data" by default. Either is fine, the
+    # archive comes from the checkout of our own project.
+    try:
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(dest)
+    except (tarfile.TarError, OSError) as exc:
+        raise RuntimeError(f"{checkout}: could not unpack its git archive ({exc})") from None
+
+
+def has_uncommitted_changes(checkout: Path) -> bool:
+    """Whether a versioned file of checkout differs from HEAD (changed or staged, not yet
+    committed); unversioned files do not count. Raises RuntimeError like export_checkout."""
+    return _git(checkout, "status", "--porcelain", "--untracked-files=no").strip() != b""
+
+
+def stamp_version(pyproject: Path, build: str) -> str:
+    """Turns version = "<release>" in the [project] table of pyproject into
+    "<release>+<build>" (a local version of PEP 440, in the same quotes), writes the file and
+    returns the new version. Raises OSError when the file cannot be read or written, ValueError
+    (and leaves it as it was) when its [project] has no version (or one with a quote or space in
+    it) or the release already has a local version (a +); its message names no file, the caller
+    knows which checkout the file was exported from."""
+    text = pyproject.read_text(encoding="utf-8")
+    table = _PROJECT_TABLE.search(text)
+    match = None if table is None else _VERSION.search(table.group(1))
+    if match is None:
+        raise ValueError('its [project] has no version (expected version = "<release>")')
+    release = match.group(2)
+    if "+" in release:
+        raise ValueError(f"its version {release} already has a local version (+); the release "
+                         "must have none, the build is added to it")
+    stamped = f"{release}+{build}"
+    start = table.start(1) + match.start(2)
+    pyproject.write_text(text[:start] + stamped + text[start + len(release):], encoding="utf-8")
+    return stamped
 
 
 def build_wheel(out_dir: Path, project: Path) -> Path:
@@ -99,17 +173,6 @@ def _checkout_project(path: Path) -> str | None:
     return _project_table(text)
 
 
-def read_version(pyproject: Path) -> str:
-    """The version in the [project] table of pyproject. Raises OSError when the file cannot be
-    read, ValueError when its [project] has no version (or one with a quote or space in it)."""
-    table = _project_table(pyproject.read_text(encoding="utf-8"))
-    match = None if table is None else _VERSION.search(table)
-    if match is None:
-        raise ValueError(f"no version in the [project] table of {pyproject} "
-                         '(expected version = "<version>")')
-    return match.group(2)
-
-
 def is_checkout(path: Path, name: str) -> bool:
     """Whether path is a folder whose pyproject.toml names the project name in its [project]."""
     table = _checkout_project(path)
@@ -152,14 +215,14 @@ def _fill(data: bytes, values: dict[str, str]) -> bytes:
     return data
 
 
-def assemble(version: str, spine_wheel: Path, thalamus_wheel: Path, dest_dir: Path) -> Path:
-    """Writes dest_dir/DrThimble-<version>.zip (dest_dir is created when missing) and returns its
-    path. The zip holds the folder DrThimble-<version>/ with both wheels, the three install
-    scripts and README.txt (in all four `{version}` replaced by version, `{spine_version}` and
-    `{thalamus_version}` by the versions in the wheels' names) and the icons, all from
-    INSTALLER. An existing zip of that name is replaced; an interrupted run leaves it as it was.
-    Raises ValueError, before anything is written, when a name is not that of a pure-Python
-    wheel of its project (spine-<version>-py3-none-any.whl,
+def assemble(build: str, spine_wheel: Path, thalamus_wheel: Path, dest_dir: Path) -> Path:
+    """Writes dest_dir/DrThimble-<build>.zip (dest_dir is created when missing) and returns its
+    path. The zip holds the folder DrThimble-<build>/ with both wheels, the three install
+    scripts and README.txt (in all four `{build}` replaced by build, `{spine_version}` and
+    `{thalamus_version}` by the releases in the wheels' names, without their +<build>) and the
+    icons, all from INSTALLER. An existing zip of that name is replaced; an interrupted run
+    leaves it as it was. Raises ValueError, before anything is written, when a name is not that
+    of a pure-Python wheel of its project (spine-<version>-py3-none-any.whl,
     thalamus-<version>-py3-none-any.whl)."""
     spine_match = _SPINE_WHEEL.match(spine_wheel.name)
     if spine_match is None:
@@ -169,11 +232,11 @@ def assemble(version: str, spine_wheel: Path, thalamus_wheel: Path, dest_dir: Pa
     if thalamus_match is None:
         raise ValueError(f"not a thalamus wheel: {thalamus_wheel.name} "
                          "(expected thalamus-<version>-py3-none-any.whl)")
-    values = {"{version}": version, "{spine_version}": spine_match.group(1),
-              "{thalamus_version}": thalamus_match.group(1)}
-    folder = f"DrThimble-{version}/"
+    values = {"{build}": build, "{spine_version}": spine_match.group(1).split("+")[0],
+              "{thalamus_version}": thalamus_match.group(1).split("+")[0]}
+    folder = f"DrThimble-{build}/"
     dest_dir.mkdir(parents=True, exist_ok=True)
-    target = dest_dir / f"DrThimble-{version}.zip"
+    target = dest_dir / f"DrThimble-{build}.zip"
     partial = dest_dir / f".{target.name}.partial"
     try:
         with zipfile.ZipFile(partial, "w") as z:
@@ -197,12 +260,15 @@ def assemble(version: str, spine_wheel: Path, thalamus_wheel: Path, dest_dir: Pa
 
 def main(argv: list[str] | None = None) -> int:
     """Checks the checkouts given with --spine and --thalamus (both required: the zip installs
-    both) and the Python pin, builds both wheels in a temporary folder and assembles the zip in
-    --out-dir (default dist/ next to this script, created when missing); prints the zip's path.
-    When a path is no checkout of its project, a requires-python floor is not the installers'
-    pin, the installers disagree, pyproject.toml has no version, uv is missing, a build fails or
-    a wheel is not a pure-Python one of its project, it says so in one line on stderr and returns
-    2; the out folder is then not touched, and uv does not run while a check fails."""
+    both), the Python pin and that neither checkout has uncommitted changes; then exports what
+    is committed in each into a temporary folder, stamps its release with the build of this run
+    (local time), builds its wheel there and assembles the zip in --out-dir (default dist/ next
+    to this script, created when missing); prints the zip's path. When a path is no checkout of
+    its project, a requires-python floor is not the installers' pin, the installers disagree, a
+    checkout has uncommitted changes or is no git checkout, a release has no version or already
+    a local one, git or uv is missing, a build fails or a wheel is not a pure-Python one of its
+    project, it says so in one line on stderr and returns 2; the out folder is then not touched,
+    and uv does not run while a check fails. The checkouts themselves are never changed."""
     parser = argparse.ArgumentParser(prog="build_zip.py", description=__doc__.splitlines()[0])
     parser.add_argument("--spine", type=Path, required=True, metavar="PATH",
                         help="a checkout of Spine, whose wheel goes into the zip")
@@ -234,31 +300,57 @@ def main(argv: list[str] | None = None) -> int:
             print(f"build_zip.py: the requires-python floor of {title} in {given} {found}; it "
                   f"must be >={pin}, the Python the installers pin", file=sys.stderr)
             return 2
-    try:
-        version = read_version(ROOT / "pyproject.toml")
-    except (OSError, ValueError) as exc:
-        print(f"build_zip.py: {exc}", file=sys.stderr)
-        return 2
+    # git archive takes what is committed, so an uncommitted change would be left out without a
+    # word; unversioned files (.idea/) are not part of the project and do not count.
+    for _, _, given, path in checkouts:
+        try:
+            dirty = has_uncommitted_changes(path)
+        except RuntimeError as exc:
+            print(f"build_zip.py: {exc}", file=sys.stderr)
+            return 2
+        if dirty:
+            print(f"build_zip.py: {given} has uncommitted changes; commit them first: the zip "
+                  "is built from what is committed", file=sys.stderr)
+            return 2
+    build = build_number(datetime.now())
     with tempfile.TemporaryDirectory(prefix="drthimble-build-") as tmp:
+        # Both exported and stamped before either is built, so that uv does not run while a
+        # check (a release that already has a local version) fails.
+        exports = []
+        for title, name, given, path in checkouts:
+            export = Path(tmp) / name / "src"
+            export.mkdir(parents=True)
+            try:
+                export_checkout(path, export)
+            except RuntimeError as exc:
+                print(f"build_zip.py: {exc}", file=sys.stderr)
+                return 2
+            try:
+                stamp_version(export / "pyproject.toml", build)
+            except (OSError, ValueError) as exc:
+                print(f"build_zip.py: the pyproject.toml of {title} in {given}: {exc}",
+                      file=sys.stderr)
+                return 2
+            exports.append((title, given, export))
         wheels = []
-        for _, name, _, path in checkouts:
-            out = Path(tmp) / name
+        for title, given, export in exports:
+            out = export.parent / "dist"
             out.mkdir()
             try:
-                wheels.append(build_wheel(out, path))
+                wheels.append(build_wheel(out, export))
             except FileNotFoundError:
                 print("build_zip.py: uv is missing; install it (https://docs.astral.sh/uv/) "
                       "and run this again", file=sys.stderr)
                 return 2
             except subprocess.CalledProcessError as exc:
-                print(f"build_zip.py: uv build failed in {path} (rc {exc.returncode}); "
-                      "its output is above", file=sys.stderr)
+                print(f"build_zip.py: uv build of {title} (exported from {given}) failed "
+                      f"(rc {exc.returncode}); its output is above", file=sys.stderr)
                 return 2
             except RuntimeError as exc:
                 print(f"build_zip.py: {exc}", file=sys.stderr)
                 return 2
         try:
-            print(assemble(version, wheels[0], wheels[1], args.out_dir))
+            print(assemble(build, wheels[0], wheels[1], args.out_dir))
         except ValueError as exc:
             print(f"build_zip.py: {exc}", file=sys.stderr)
             return 2

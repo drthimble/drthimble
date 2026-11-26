@@ -8,8 +8,8 @@ was taken over from knowledge-pipeline (Spine's repository) at `da6a659`.
 
 ## Installing
 
-Colleagues install Dr.Thimble from `DrThimble-<version>.zip`. It holds one folder,
-`DrThimble-<version>/`, with Spine's wheel, the wheel of Thalamus, `install.sh` with
+Colleagues install Dr.Thimble from `DrThimble-<build>.zip`. It holds one folder,
+`DrThimble-<build>/`, with Spine's wheel, the wheel of Thalamus, `install.sh` with
 `drthimble.icns` (macOS), `install.cmd` and `install.ps1` with `drthimble.ico` (Windows) and a
 short `README.txt`. Extract the whole zip first.
 
@@ -28,7 +28,7 @@ Then, in the extracted folder:
 - **Windows:** double-click `install.cmd`. If SmartScreen says it protected your PC, click
   *More info*, then *Run anyway*; if a company policy refuses scripts, ask your IT.
 
-The script first names itself (the full name and Dr.Thimble's version). It checks for git,
+The script first names itself (the full name and the zip's build). It checks for git,
 fetches [uv](https://docs.astral.sh/uv/) when it is missing, quits a running Spine
 (`spine-app --quit`) and a running Thalamus (`thalamus app --quit`), installs each wheel into an
 environment of its own with a Python 3.14 that uv fetches and manages itself (it never uses a
@@ -67,31 +67,58 @@ On Windows `spine-app` is a GUI program: it opens no console window and prints n
 terminal; what a start reports is in Spine's log. Installing, updating and removing Dr.Thimble on
 Windows is built but not tried yet, like Thalamus itself on Windows.
 
+## Versions
+
+Dr.Thimble itself has no version. Spine and Thalamus each count their own **release**, and every
+zip gets a **build number**.
+
+- **Release** of a part: major.feature.bugfix (`2.1.3`), in `version` of the part's own
+  `pyproject.toml`. Pre-releases are written the way Python (PEP 440) writes them, as `rc`, `b`
+  or `a` (`2.0.0rc1`, `2.1.0b2`), never as `-pre`, which Python silently rewrites. Raise it in
+  that part's repository as soon as a feature or bugfix there is done: the bugfix number for a
+  fix, the feature number (bugfix back to 0) for a feature. Each part counts on its own; a zip
+  may well bring a new Spine and the same Thalamus as before.
+- **Build** of a zip: when `build_zip.py` ran, in local time. Two digits for the year, the month
+  as a letter (`a` for January to `l` for December), two digits for the day, the hour as a
+  letter (`a` for 0 to `x` for 23) and two digits for the minute: 26.11.2026 at 15:07 gives
+  `26k26p07`. It always has eight characters and sorts as text in the order of time. Nothing to
+  raise by hand: every run makes a new one.
+
+The build is stamped into both wheels as a local version (`2.0.0rc1+26k26p07`), so that Spine
+and Thalamus can show which release from which build is installed. The zip names it in its file
+name, in `README.txt`, in the installer's first line and as the version of the macOS shortcut.
+
 ## Building the zip
 
 ```bash
-python3 build_zip.py --spine ../knowledge-pipeline --thalamus ../knowledge-proxy   # dist/DrThimble-<version>.zip
+python3 build_zip.py --spine ../knowledge-pipeline --thalamus ../knowledge-proxy   # dist/DrThimble-<build>.zip
 python3 build_zip.py --spine ../knowledge-pipeline --thalamus ../knowledge-proxy --out-dir DIR
 ```
 
-`--spine` and `--thalamus` are both required: a checkout of Spine (a folder whose
+`--spine` and `--thalamus` are both required: a git checkout of Spine (a folder whose
 `pyproject.toml` names the project `spine`) and one of Thalamus (project `thalamus`), each
 checked out at the state that is to ship. There is no zip without both.
+
+Each wheel is built from what is **committed** in its checkout: the script exports `HEAD` with
+`git archive` into a temporary folder, adds the build to the release there and builds the wheel
+from that copy; the checkout itself does not change. Commit first: when a checkout has
+uncommitted changes to versioned files (changed or staged), the script stops, since they would
+be missing from the zip without a word. Unversioned files (`.idea/`, a stale `build/`) do not
+stop it and never get into the zip. A release that already carries a local version (`+`) stops
+it as well.
 
 Before it builds anything, the script checks the Python pin: the floor of `requires-python`
 (`>=X.Y`) in both checkouts must be exactly the Python that `install.sh` and `install.ps1` pin
 (`3.14`), and the two installers must pin the same one. When Spine or Thalamus moves to another
 Python, the pin in both installers moves with it, or there is no zip.
 
-The script needs uv on `PATH`. It builds both wheels (`uv build`, in each checkout), puts them
-into the zip with the files of `installer/`, fills in the versions (`{version}`,
-`{spine_version}` and `{thalamus_version}` in the scripts and `README.txt`), sets the line
-endings of the scripts itself, and prints the zip's path. When a path is no checkout of its
-project, the pin does not match, uv is missing or a build fails, it says so in one line and
-stops with rc 2; the out folder is then not touched. The version is Dr.Thimble's own, `version`
-in this repository's `pyproject.toml`: raise it before every zip you hand out, so that a zip and
-the installed Dr.Thimble (the installer's first line, the version of the macOS shortcut) name one
-build.
+The script needs git and uv on `PATH`. It builds both wheels (`uv build`, in each export), puts
+them into the zip with the files of `installer/`, fills in the build and the releases (`{build}`,
+`{spine_version}` and `{thalamus_version}` in the scripts and `README.txt`; the releases without
+the build), sets the line endings of the scripts itself, and prints the zip's path. When a path
+is no checkout of its project, the pin does not match, a checkout has uncommitted changes or is
+no git checkout, git or uv is missing or a build fails, it says so in one line and stops with
+rc 2; the out folder is then not touched.
 
 ## Icons
 
@@ -120,7 +147,8 @@ change to any of them on their side needs a change here:
 
 - **Project names** in `pyproject.toml`: `name = "spine"` and `name = "thalamus"` in
   `[project]`.
-- **Wheels:** `<project>-<version>-py3-none-any.whl` (pure Python), one of each per zip.
+- **Wheels:** `<project>-<release>+<build>-py3-none-any.whl` (pure Python), one of each per
+  zip; the release is `version` in `[project]`, without a `+` of its own.
 - **Python pin:** `requires-python = ">=3.14"` in both; its floor is the version the installers
   pin (`--python '3.14'`, with `UV_PYTHON_PREFERENCE=only-managed`).
 - **uv tools** `spine` and `thalamus` (`uv tool install --force`, `uv tool uninstall`), with the

@@ -7,15 +7,16 @@
 set -eu
 
 me="install.sh"
-# Dr.Thimble's version; build_zip.py fills it in when it builds the zip.
-drthimble_version='{version}'
+# The build of this zip (its local time, e.g. 26k26p07); build_zip.py fills it in. Dr.Thimble has
+# no version of its own: Spine and Thalamus have their releases, the zip is one build of both.
+drthimble_build='{build}'
 uv_installer="https://astral.sh/uv/install.sh"
 full_name="Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 app_bundle="$HOME/Applications/DrThimble.app"
 
 usage() {
     cat <<EOF
-Dr.Thimble $drthimble_version: installs Spine and Thalamus.
+Dr.Thimble build $drthimble_build: installs Spine and Thalamus.
 
 usage: sh install.sh [--uninstall | --help]
 
@@ -203,8 +204,8 @@ install_thalamus() {
 # keeps a short-lived Dock icon away. A program that is a script names no architecture: without
 # LSArchitecturePriority, a Mac with Apple Silicon and no Rosetta may ask to install Rosetta
 # first. The bundle is made here, so it carries no quarantine flag. Its icon is
-# Contents/Resources/drthimble.icns (CFBundleIconFile); Finder's Get Info shows the version and
-# the full name (CFBundleGetInfoString, NSHumanReadableCopyright).
+# Contents/Resources/drthimble.icns (CFBundleIconFile); Finder's Get Info shows the build as the
+# version and the full name (CFBundleGetInfoString, NSHumanReadableCopyright).
 make_bundle() {
     rm -rf "$app_bundle"
     mkdir -p "$app_bundle/Contents/MacOS" "$app_bundle/Contents/Resources"
@@ -236,11 +237,11 @@ make_bundle() {
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>$drthimble_version</string>
+    <string>$drthimble_build</string>
     <key>CFBundleVersion</key>
-    <string>$drthimble_version</string>
+    <string>$drthimble_build</string>
     <key>CFBundleGetInfoString</key>
-    <string>$full_name $drthimble_version</string>
+    <string>$full_name, build $drthimble_build</string>
     <key>NSHumanReadableCopyright</key>
     <string>$full_name</string>
     <key>LSUIElement</key>
@@ -279,9 +280,9 @@ start_app() {
     fi
 }
 
-# The first line of every install and uninstall: what this is, and which version.
+# The first line of every install and uninstall: what this is, and which build.
 greet() {
-    say "$full_name (Dr.Thimble $drthimble_version)"
+    say "$full_name (Dr.Thimble build $drthimble_build)"
 }
 
 run_install() {

@@ -18,10 +18,11 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "installer" / "install.sh"
 ICNS = ROOT / "installer" / "drthimble.icns"
-WHEEL = "spine-0.1.0-py3-none-any.whl"
-THALAMUS_WHEEL = "thalamus-0.1.0-py3-none-any.whl"
-# Dr.Thimble's version, which build_zip.py fills into the script; the kit does the same.
-DRTHIMBLE_VERSION = "0.2.0"
+# The build number of the zip, which build_zip.py fills into the script (the kit does the
+# same) and stamps into both wheels as their local version.
+BUILD = "26k26p07"
+WHEEL = f"spine-2.0.0rc1+{BUILD}-py3-none-any.whl"
+THALAMUS_WHEEL = f"thalamus-2.1.0+{BUILD}-py3-none-any.whl"
 FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 # The one minor version both installs pin (build_zip.py checks it against both projects).
 INSTALLER_PYTHON = "3.14"
@@ -91,14 +92,14 @@ class Kit:
 @pytest.fixture
 def kit(tmp_path) -> Kit:
     home = tmp_path / "home dir"
-    zipdir = tmp_path / "dr thimble 0.2.0"
+    zipdir = tmp_path / f"dr thimble {BUILD}"
     stubs = tmp_path / "stubs"
     templates = tmp_path / "templates"
     for folder in (home, zipdir, stubs, templates):
         folder.mkdir()
     # As build_zip.py puts it into the zip: with the placeholder filled in.
     (zipdir / "install.sh").write_bytes(
-        SCRIPT.read_bytes().replace(b"{version}", DRTHIMBLE_VERSION.encode("ascii")))
+        SCRIPT.read_bytes().replace(b"{build}", BUILD.encode("ascii")))
     shutil.copy(ICNS, zipdir / "drthimble.icns")
     (zipdir / WHEEL).write_bytes(b"")
     (zipdir / THALAMUS_WHEEL).write_bytes(b"")
@@ -178,8 +179,10 @@ def test_both_installs_pin_314():
     assert text.count("UV_PYTHON_PREFERENCE=only-managed ") == 2
 
 
-def test_script_holds_the_version_placeholder():
-    assert "drthimble_version='{version}'" in SCRIPT.read_text(encoding="utf-8")
+def test_script_holds_the_build_placeholder():
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert "\ndrthimble_build='{build}'\n" in text
+    assert "{version}" not in text
 
 
 @pytest.mark.parametrize("args", [(), ("--uninstall",)])
@@ -189,7 +192,7 @@ def test_install_greets_with_the_full_name(kit, args):
     if not args:
         kit.wait_for_start()
     assert out.stdout.splitlines()[0] == (
-        f"install.sh: {FULL_NAME} (Dr.Thimble {DRTHIMBLE_VERSION})")
+        f"install.sh: {FULL_NAME} (Dr.Thimble build {BUILD})")
 
 
 def test_install_installs_thalamus_after_spine(kit):
@@ -223,11 +226,11 @@ def test_install_makes_an_app_bundle(kit):
     assert info["CFBundleExecutable"] == "DrThimble"
     assert info["CFBundleIdentifier"] == "local.drthimble.app"
     assert info["CFBundleIconFile"] == "drthimble"
-    # Dr.Thimble's version, not Spine's (the wheel's 0.1.0).
-    assert info["CFBundleShortVersionString"] == DRTHIMBLE_VERSION
-    assert info["CFBundleVersion"] == DRTHIMBLE_VERSION
+    # The build of the zip, not Spine's release (the wheel's 2.0.0rc1).
+    assert info["CFBundleShortVersionString"] == BUILD
+    assert info["CFBundleVersion"] == BUILD
     assert FULL_NAME in info["NSHumanReadableCopyright"]
-    assert FULL_NAME in info["CFBundleGetInfoString"]
+    assert info["CFBundleGetInfoString"] == f"{FULL_NAME}, build {BUILD}"
     assert info["LSUIElement"] is True
     assert info["LSArchitecturePriority"] == ["arm64", "x86_64"]
     strings = kit.bundle / "Contents" / "Resources" / "en.lproj" / "InfoPlist.strings"
@@ -447,6 +450,7 @@ def test_unknown_argument_is_an_error(kit):
 def test_help_prints_the_usage(kit):
     out = kit.run("--help")
     assert out.returncode == 0
+    assert out.stdout.splitlines()[0] == f"Dr.Thimble build {BUILD}: installs Spine and Thalamus."
     assert "--uninstall" in out.stdout
     assert kit.calls() == []
 
