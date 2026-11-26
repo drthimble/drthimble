@@ -17,6 +17,8 @@ param([switch]$Uninstall, [switch]$Help)
 $ErrorActionPreference = 'Stop'
 
 $uvInstaller = 'https://astral.sh/uv/install.ps1'
+# Dr.Thimble's version; build_zip.py fills it in when it builds the zip.
+$drthimbleVersion = '{version}'
 
 function Show-Usage {
     @'

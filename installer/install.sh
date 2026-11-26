@@ -6,6 +6,8 @@
 set -eu
 
 me="install.sh"
+# Dr.Thimble's version; build_zip.py fills it in when it builds the zip.
+drthimble_version='{version}'
 uv_installer="https://astral.sh/uv/install.sh"
 app_bundle="$HOME/Applications/Spine.app"
 
