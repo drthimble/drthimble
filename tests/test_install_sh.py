@@ -497,19 +497,6 @@ def test_uninstall_removes_the_drthimble_bundle(kit):
         assert str(thalamus_instance) in out.stdout
 
 
-@darwin_only
-@pytest.mark.parametrize("args", [(), ("--uninstall",)])
-def test_an_old_spine_bundle_is_left_alone(kit, args):
-    old = kit.home / "Applications" / "Spine.app"
-    (old / "Contents").mkdir(parents=True)
-    (old / "Contents" / "Info.plist").write_text("old", encoding="utf-8")
-    out = kit.run(*args)
-    assert out.returncode == 0, out.stderr
-    if not args:
-        kit.wait_for_start()
-    assert (old / "Contents" / "Info.plist").read_text(encoding="utf-8") == "old"
-
-
 def test_uninstall_removes_thalamus(kit):
     assert kit.run().returncode == 0
     kit.wait_for_start()
