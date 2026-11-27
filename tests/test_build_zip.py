@@ -3,6 +3,7 @@
 or a fake build_wheel, so no test runs the real build. check_lock and export_constraints also
 run once against the real uv, on a project without dependencies (offline)."""
 import importlib.util
+import io
 import json
 import os
 import re
@@ -173,17 +174,50 @@ def _git_only(folder: Path) -> Path:
     return folder
 
 
-def _fake_build_wheel(built: list):
-    """A stand-in for build_wheel: writes <name>-<version>-py3-none-any.whl with the name and
-    version of the pyproject.toml in the folder it builds (and appends (folder, the text of its
-    pyproject.toml) to built)."""
+# What a wheel of each project declares (console scripts, gui scripts, extras), as the real
+# pyproject.toml files do.
+_DECLARED = {"spine": ({"spine": "spine.cli:main"}, {"spine-app": "spine_app.launcher:main"},
+                       ["app"]),
+             "thalamus": ({"thalamus": "thalamus.cli:main"}, {}, [])}
+
+
+def _wheel_bytes(name: str, version: str, console: dict | None = None, gui: dict | None = None,
+                 extras: list | None = None) -> bytes:
+    """A small wheel of the project name at version, its .dist-info with the console scripts,
+    gui scripts and extras given (by default those of _DECLARED); the same bytes every time."""
+    declared = _DECLARED[name]
+    console = declared[0] if console is None else console
+    gui = declared[1] if gui is None else gui
+    extras = declared[2] if extras is None else extras
+    entry_points = "".join(f"[{group}]\n" + "".join(f"{k} = {v}\n" for k, v in items.items())
+                           for group, items in (("console_scripts", console),
+                                                ("gui_scripts", gui)) if items)
+    dist_info = f"{name}-{version}.dist-info/"
+    files = {f"{name}/__init__.py": "",
+             dist_info + "METADATA": (f"Metadata-Version: 2.4\nName: {name}\nVersion: {version}\n"
+                                      + "".join(f"Provides-Extra: {e}\n" for e in extras)),
+             dist_info + "WHEEL": "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
+    if entry_points:
+        files[dist_info + "entry_points.txt"] = entry_points
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as z:
+        for path, text in files.items():
+            z.writestr(zipfile.ZipInfo(path, date_time=(2026, 11, 26, 15, 7, 0)), text)
+    return data.getvalue()
+
+
+def _fake_build_wheel(built: list, **declared: dict):
+    """A stand-in for build_wheel: writes <name>-<version>-py3-none-any.whl (_wheel_bytes) with
+    the name and version of the pyproject.toml in the folder it builds (and appends (folder, the
+    text of its pyproject.toml) to built); declared[name], when given, holds the console, gui
+    and extras arguments of _wheel_bytes for that project."""
     def build_wheel(out_dir: Path, project: Path) -> Path:
         text = (project / "pyproject.toml").read_text(encoding="utf-8")
         built.append((project, text))
         name = re.search(r'^name = "(.*)"$', text, re.MULTILINE).group(1)
         version = re.search(r'^version = "(.*)"$', text, re.MULTILINE).group(1)
         wheel = out_dir / f"{name}-{version}-py3-none-any.whl"
-        wheel.write_bytes(f"wheel of {name}".encode())
+        wheel.write_bytes(_wheel_bytes(name, version, **declared.get(name, {})))
         return wheel
     return build_wheel
 
@@ -423,7 +457,10 @@ if [ "$name" = spine ]; then wheels=$SPINE_WHEELS; fi
 if [ "$name" = thalamus ]; then wheels=$THALAMUS_WHEELS; fi
 while [ "$1" != --out-dir ]; do shift; done
 touch "$2/project-0.1.0.tar.gz"
-for name in $wheels; do printf "wheel of $name" > "$2/$name"; done
+for name in $wheels; do
+  if [ -f "${WHEEL_DIR-}/$name" ]; then cp "$WHEEL_DIR/$name" "$2/$name"
+  else printf "wheel of $name" > "$2/$name"; fi
+done
 """
 
 
@@ -439,6 +476,13 @@ def _use_stub(tmp_path: Path, monkeypatch, spine_wheels: str = WHEEL) -> Path:
     monkeypatch.setenv("THALAMUS_WHEELS", THALAMUS_WHEEL)
     monkeypatch.setenv("SPINE_KEYS", json.dumps(KEYS))
     monkeypatch.setenv("THALAMUS_KEYS", json.dumps(KEYS))
+    # The wheels it builds, the real kind (whatever their names say).
+    wheel_dir = tmp_path / "wheels"
+    wheel_dir.mkdir()
+    for wheel in [*spine_wheels.split(), THALAMUS_WHEEL]:
+        name, version = wheel.split("-")[:2]
+        (wheel_dir / wheel).write_bytes(_wheel_bytes(name, version))
+    monkeypatch.setenv("WHEEL_DIR", str(wheel_dir))
     return tmp_path / "uv.log"
 
 
@@ -493,8 +537,9 @@ def test_main_builds_both_checkouts(tmp_path, monkeypatch, capsys):
     for _, args, _ in calls:
         assert args.split()[:2] == ["build", "--out-dir"]
     with zipfile.ZipFile(out / ZIP) as z:
-        assert z.read(f"{FOLDER}/{WHEEL}") == f"wheel of {WHEEL}".encode()
-        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == f"wheel of {THALAMUS_WHEEL}".encode()
+        assert z.read(f"{FOLDER}/{WHEEL}") == (tmp_path / "wheels" / WHEEL).read_bytes()
+        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == (
+            tmp_path / "wheels" / THALAMUS_WHEEL).read_bytes()
         # What uv export printed for each part, Spine's with its extra app.
         assert z.read(f"{FOLDER}/spine-constraints.txt") == (
             b"pinned-spine==1.0\n# args: export --frozen --no-hashes --no-emit-project "
@@ -1008,8 +1053,9 @@ def test_main_stamps_both_wheels_with_one_build(tmp_path, monkeypatch, capsys):
         assert not build_zip.has_uncommitted_changes(path)
     assert sorted(p.name for p in out.iterdir()) == [ZIP]
     with zipfile.ZipFile(out / ZIP) as z:
-        assert z.read(f"{FOLDER}/{WHEEL}") == b"wheel of spine"
-        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == b"wheel of thalamus"
+        assert z.read(f"{FOLDER}/{WHEEL}") == _wheel_bytes("spine", f"{SPINE_RELEASE}+{BUILD}")
+        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == _wheel_bytes(
+            "thalamus", f"{THALAMUS_RELEASE}+{BUILD}")
 
 
 _SPINE_STATIC = "spine_app/web/static"
@@ -1175,3 +1221,82 @@ def test_connection_keys_with_the_real_uv(tmp_path, monkeypatch, name, module, s
     # Nothing written into the export (no .venv, no __pycache__ of the probe's imports).
     assert sorted(p.relative_to(project) for p in project.rglob("*")) == before
     assert (tmp_path / "venv").is_dir()
+
+
+@pytest.mark.parametrize("which,declared,lacks", [
+    ("spine", {"console": {"spine-cli": "spine.cli:main"}}, "the console script spine"),
+    # spine-app as a console script: on Windows it would open a console window.
+    ("spine", {"console": {"spine": "spine.cli:main", "spine-app": "spine_app.launcher:main"},
+               "gui": {}}, "the gui script spine-app"),
+    ("spine", {"extras": ["web"]}, "the extra app"),
+    ("spine", {"console": {}, "gui": {}, "extras": []},
+     "the console script spine, the gui script spine-app, the extra app"),
+    ("thalamus", {"console": {"Thalamus": "thalamus.cli:main"}}, "the console script thalamus"),
+])
+def test_a_wheel_without_what_the_installers_run_stops_before_the_zip(
+        tmp_path, monkeypatch, capsys, build_temp, which, declared, lacks):
+    spine, thalamus = _checkouts(tmp_path)
+    built = []
+    monkeypatch.setattr(build_zip, "build_wheel", _fake_build_wheel(built, **{which: declared}))
+    _fake_uv_steps(monkeypatch)
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    title, given, wheel = {"spine": ("Spine", spine, WHEEL),
+                           "thalamus": ("Thalamus", thalamus, THALAMUS_WHEEL)}[which]
+    assert captured.err == (
+        f"build_zip.py: the wheel of {title} ({wheel}, exported from {given}) lacks {lacks}; "
+        "the installers need them: declare them in its pyproject.toml ([project.scripts], "
+        "[project.gui-scripts], [project.optional-dependencies])\n")
+    assert captured.out == ""
+    # Spine's wheel is checked before Thalamus' is built.
+    assert len(built) == {"spine": 1, "thalamus": 2}[which]
+    assert list(build_temp.iterdir()) == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_wheel_that_is_no_zip_stops_before_the_zip(tmp_path, monkeypatch, capsys, build_temp):
+    spine, thalamus = _checkouts(tmp_path)
+    built = []
+    fake = _fake_build_wheel(built)
+
+    def build_wheel(out_dir: Path, project: Path) -> Path:
+        wheel = fake(out_dir, project)
+        wheel.write_bytes(b"not a zip")
+        return wheel
+
+    monkeypatch.setattr(build_zip, "build_wheel", build_wheel)
+    _fake_uv_steps(monkeypatch)
+    assert _main(tmp_path, spine, thalamus) == 2
+    assert capsys.readouterr().err == (f"build_zip.py: the wheel of Spine: {WHEEL} is no wheel "
+                                       "(not a zip)\n")
+    assert list(build_temp.iterdir()) == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_wheel_lacks_reads_the_dist_info(tmp_path):
+    wheel = tmp_path / WHEEL
+    wheel.write_bytes(_wheel_bytes("spine", SPINE_RELEASE))
+    assert build_zip.wheel_lacks(wheel, "spine") == []
+    # Spine's wheel declares nothing Thalamus' must.
+    assert build_zip.wheel_lacks(wheel, "thalamus") == ["the console script thalamus"]
+    wheel.write_bytes(_wheel_bytes("spine", SPINE_RELEASE, console={}, gui={}, extras=[]))
+    assert build_zip.wheel_lacks(wheel, "spine") == [
+        "the console script spine", "the gui script spine-app", "the extra app"]
+
+
+def test_wheel_lacks_wants_one_dist_info(tmp_path):
+    wheel = tmp_path / WHEEL
+    with zipfile.ZipFile(wheel, "w") as z:
+        z.writestr("spine/__init__.py", "")
+    with pytest.raises(ValueError, match=r"holds 0 \.dist-info/METADATA, expected exactly one"):
+        build_zip.wheel_lacks(wheel, "spine")
+
+
+def test_wheel_lacks_names_an_unreadable_entry_points_txt(tmp_path):
+    wheel = tmp_path / WHEEL
+    with zipfile.ZipFile(wheel, "w") as z:
+        z.writestr("spine-1.dist-info/METADATA", "Name: spine\n")
+        z.writestr("spine-1.dist-info/entry_points.txt", "spine = spine.cli:main\n")
+    with pytest.raises(ValueError, match="entry_points.txt cannot be read") as exc:
+        build_zip.wheel_lacks(wheel, "spine")
+    assert "\n" not in str(exc.value)

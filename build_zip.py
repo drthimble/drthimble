@@ -20,6 +20,7 @@ uv export, uv sync and uv run); both must be on PATH.
 from __future__ import annotations
 
 import argparse
+import configparser
 import io
 import json
 import os
@@ -31,6 +32,7 @@ import tempfile
 import time
 import zipfile
 from datetime import datetime
+from email.parser import HeaderParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -69,6 +71,12 @@ _SCRIPTS = [
 ]
 # Binary files, copied as they are.
 _BINARIES = ["drthimble.icns", "drthimble.ico"]
+# What each wheel must declare, by kind: install.sh and install.ps1 run the commands spine,
+# spine-app (a gui script, see the README's contract) and thalamus and install spine[app].
+_WHEEL_NEEDS = {
+    "spine": {"console script": ["spine"], "gui script": ["spine-app"], "extra": ["app"]},
+    "thalamus": {"console script": ["thalamus"], "gui script": [], "extra": []},
+}
 # The static files both apps serve (one look), byte for byte the same in both, and the folder
 # each checkout keeps them in.
 _SHARED_STATIC = ["base.css", "htmx.min.js"]
@@ -278,6 +286,43 @@ def check_shared_static(spine: Path, thalamus: Path) -> None:
                              "serve the same file")
 
 
+def wheel_lacks(wheel: Path, name: str) -> list[str]:
+    """What the wheel of the part name (spine or thalamus) lacks of _WHEEL_NEEDS[name], read
+    from the entry_points.txt and METADATA of its .dist-info, e.g. ["the gui script spine-app",
+    "the extra app"]; empty when it lacks nothing. Raises ValueError, in one line, when wheel
+    is no zip, has not exactly one .dist-info/METADATA or an entry_points.txt that cannot be
+    read."""
+    try:
+        with zipfile.ZipFile(wheel) as z:
+            metadata = [n for n in z.namelist()
+                        if re.fullmatch(r"[^/]+\.dist-info/METADATA", n)]
+            if len(metadata) != 1:
+                raise ValueError(f"{wheel.name} holds {len(metadata)} .dist-info/METADATA, "
+                                 "expected exactly one")
+            headers = HeaderParser().parsestr(z.read(metadata[0]).decode("utf-8"))
+            entry_points = metadata[0][:-len("METADATA")] + "entry_points.txt"
+            text = (z.read(entry_points).decode("utf-8") if entry_points in z.namelist()
+                    else "")
+    except zipfile.BadZipFile:
+        raise ValueError(f"{wheel.name} is no wheel (not a zip)") from None
+    # The entry points are an INI file: [console_scripts], [gui_scripts], name = module:object.
+    groups = configparser.ConfigParser(delimiters=("=",), interpolation=None)
+    groups.optionxform = str  # names as they are, not lower-cased
+    try:
+        groups.read_string(text)
+    except configparser.Error as exc:
+        reason = str(exc).splitlines()[0]
+        raise ValueError(f"{wheel.name}: its entry_points.txt cannot be read ({reason})") from None
+
+    def group(section: str) -> set[str]:
+        return set(groups[section]) if groups.has_section(section) else set()
+
+    found = {"console script": group("console_scripts"), "gui script": group("gui_scripts"),
+             "extra": set(headers.get_all("Provides-Extra") or [])}
+    return [f"the {kind} {item}" for kind, items in _WHEEL_NEEDS[name].items()
+            for item in items if item not in found[kind]]
+
+
 def _zip_info(name: str, mode: int) -> zipfile.ZipInfo:
     info = zipfile.ZipInfo(name, date_time=time.localtime()[:6])
     # Unix, so that unzip and the Finder apply the mode, also to a zip built on Windows.
@@ -399,21 +444,21 @@ def assemble(build: str, spine_wheel: Path, thalamus_wheel: Path, spine_constrai
 
 def main(argv: list[str] | None = None) -> int:
     """Checks the checkouts given with --spine and --thalamus (both required: the zip installs
-    both), the Python pin and that neither checkout has uncommitted changes; then exports what
-    is committed in each into a temporary folder, checks that both exports hold the same shared
-    static files, checks that each committed uv.lock is up to date and exports its constraints
-    from it, asks each export for the keys of its connection blocks and checks that they agree,
-    stamps each release with the build of this run (local time), builds each wheel there and
-    assembles the zip in --out-dir (default dist/ next to this script, created when missing);
-    prints the zip's path. When a path is no checkout of its project, a requires-python floor
-    is not the installers' pin, the installers disagree, a checkout has uncommitted changes or
-    is no git checkout, has no committed uv.lock or one that is out of date, a release has no
-    version or already a local one, a shared static file is missing or differs, the connection
-    keys do not agree, git or uv is missing, an export, a question for the keys or a build
-    fails or a wheel is not a pure-Python one of its project, it says so in one line on stderr
-    and returns 2; the out folder is then not touched, the temporary folder is removed, and uv
-    does not run while a check that needs no uv fails. The checkouts themselves are never
-    changed."""
+    both), the Python pin and that neither checkout has uncommitted changes; then exports what is
+    committed in each into a temporary folder, checks that both exports hold the same shared static
+    files, checks that each committed uv.lock is up to date and exports its constraints from it,
+    asks each export for the keys of its connection blocks and checks that they agree, stamps each
+    release with the build of this run (local time), builds each wheel there and checks that it
+    declares what the installers run and install (wheel_lacks), and assembles the zip in --out-dir
+    (default dist/ next to this script, created when missing); prints the zip's path. When a path is
+    no checkout of its project, a requires-python floor is not the installers' pin, the installers
+    disagree, a checkout has uncommitted changes or is no git checkout, has no committed uv.lock or
+    one that is out of date, a release has no version or already a local one, a shared static file
+    is missing or differs, the connection keys do not agree, git or uv is missing, an export, a
+    question for the keys or a build fails or a wheel lacks an entry point or the extra or is not a
+    pure-Python one of its project, it says so in one line on stderr and returns 2; the out folder
+    is then not touched, the temporary folder is removed, and uv does not run while a check that
+    needs no uv fails. The checkouts themselves are never changed."""
     parser = argparse.ArgumentParser(prog="build_zip.py", description=__doc__.splitlines()[0])
     parser.add_argument("--spine", type=Path, required=True, metavar="PATH",
                         help="a checkout of Spine, whose wheel goes into the zip")
@@ -540,7 +585,7 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"build_zip.py: {exc}", file=sys.stderr)
             return 2
-        for title, _, given, export, stamped in exports:
+        for title, name, given, export, stamped in exports:
             (export / "pyproject.toml").write_text(stamped, encoding="utf-8")
             out = export.parent / "dist"
             out.mkdir()
@@ -555,6 +600,19 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             except RuntimeError as exc:
                 print(f"build_zip.py: {exc}", file=sys.stderr)
+                return 2
+            # What the installers run and install, checked in the wheel itself (as built from
+            # the pyproject.toml), before the next one is built.
+            try:
+                lacks = wheel_lacks(wheels[-1], name)
+            except ValueError as exc:
+                print(f"build_zip.py: the wheel of {title}: {exc}", file=sys.stderr)
+                return 2
+            if lacks:
+                print(f"build_zip.py: the wheel of {title} ({wheels[-1].name}, exported from "
+                      f"{given}) lacks {', '.join(lacks)}; the installers need them: declare "
+                      "them in its pyproject.toml ([project.scripts], [project.gui-scripts], "
+                      "[project.optional-dependencies])", file=sys.stderr)
                 return 2
         try:
             print(assemble(build, wheels[0], wheels[1], constraints[0], constraints[1],
