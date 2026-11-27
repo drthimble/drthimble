@@ -126,14 +126,32 @@ Before it builds anything, the script checks the Python pin: the floor of `requi
 (`3.14`), and the two installers must pin the same one. When Spine or Thalamus moves to another
 Python, the pin in both installers moves with it, or there is no zip.
 
+Three more checks hold Spine and Thalamus together (the contract below); the first two run
+before anything is built, the third on each wheel as soon as it is built:
+
+- **Shared static files:** `static/base.css` and `static/htmx.min.js` must be the same, byte for
+  byte, in both exports (Spine's `spine_app/web/static/`, Thalamus'
+  `src/thalamus/interfaces/web/static/`). When one is missing on a side or they differ, copy the
+  newer one over the other and commit it.
+- **Connection keys:** each export is asked which keys it takes (`uv sync --frozen --no-dev
+  --no-install-project` into an environment next to the export, then `uv run --no-sync python`
+  importing the export's own sources): Spine's `WIKI_CONNECTION_KEYS` and
+  `HINDSIGHT_CONNECTION_KEYS` (`spine/config.py`) must equal the fields of Thalamus'
+  `WikiConnection` and `HindsightConnection` (`thalamus/core/connections.py`), and Spine's
+  Hindsight sinks must still take `hindsight` and `bank` (`SINK_PROVIDER_KEYS`), which Thalamus
+  reads from Spine's `[sinks.*]`. The message lists the keys only one side has.
+- **Wheels:** Spine's wheel must declare the console script `spine`, the gui script `spine-app`
+  and the extra `app`, Thalamus' the console script `thalamus` (read from the `entry_points.txt`
+  and `METADATA` in the wheel). The message names what is missing.
+
 The script needs git and uv on `PATH`. It builds both wheels (`uv build`, in each export), puts
 them and the constraints into the zip with the files of `installer/`, fills in the build and the
 releases (`{build}`, `{spine_version}` and `{thalamus_version}` in the scripts and `README.txt`;
 the releases without the build), sets the line endings of the scripts itself, and prints the zip's
 path. When a path is no checkout of its project, the pin does not match, a checkout has uncommitted
-changes or is no git checkout, its `uv.lock` is not committed or out of date, git or uv is missing
-or an export or a build fails, it says so in one line and stops with rc 2; the out folder is then
-not touched.
+changes or is no git checkout, its `uv.lock` is not committed or out of date, one of the three
+checks above fails, git or uv is missing or an export or a build fails, it says so in one line and
+stops with rc 2; the out folder is then not touched, and nothing is left in the temporary folder.
 
 ## Icons
 
@@ -176,6 +194,16 @@ change to any of them on their side needs a change here:
   `Start-Process -Wait`, which only a GUI program needs.
 - **Extra** `spine[app]`: Spine's wheel is installed with it, and its constraints are exported
   with it.
+- **Checked by `build_zip.py`** (see *Building the zip*), so that a change on one side stops the
+  build instead of a colleague's install:
+  - the wheels declare the console scripts `spine` and `thalamus`, the gui script `spine-app`
+    and Spine's extra `app`;
+  - Spine's `WIKI_CONNECTION_KEYS` and `HINDSIGHT_CONNECTION_KEYS` (`spine.config`) equal the
+    fields of Thalamus' `WikiConnection` and `HindsightConnection`
+    (`thalamus.core.connections`), and `SINK_PROVIDER_KEYS["hindsight"]` still holds
+    `hindsight` and `bank`;
+  - `static/base.css` and `static/htmx.min.js` are byte-identical in `spine_app/web/static/`
+    and `src/thalamus/interfaces/web/static/`.
 - **`uv.lock` committed** in both repositories and up to date with `pyproject.toml`
   (`uv lock --check`); the installs get exactly its versions. Thalamus's dependency groups (`dev`)
   stay out of the constraints.
