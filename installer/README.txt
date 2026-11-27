@@ -10,15 +10,17 @@ build {build} is the time this zip was made (year, month a-l, day, hour a-x for
 0-23, minute) and is also part of both wheels' names.
 
 Thalamus gives Claude Desktop and Claude Code access to your wikis and banks.
-It is installed with Spine and runs when you switch it on in Spine's
-settings (then a card on Spine's overview and the entry Thalamus in Spine's
-sidebar open it), or by hand in a terminal with
+It is installed with Spine and runs when you switch on "Start Thalamus with
+Spine" in Spine's settings, page "Data & instance" (then the card "Companion
+apps" on Spine's overview and the entry Thalamus in Spine's sidebar open it),
+or by hand in a terminal with
 thalamus app --include <path of Spine's spine.toml>; after that (or once the
 switch has been on), thalamus app is enough.
 
 Once, before you start, install git:
   macOS:    xcode-select --install
   Windows:  winget install Git.Git
+  Linux:    with your distribution's package manager
 
 The installer needs the network: astral.sh (uv, if it is missing), GitHub
 (a Python of uv's own, whatever Python the computer has) and PyPI (the
@@ -36,16 +38,20 @@ it opens Spine.
 If Windows says it protected your PC, click More info, then Run anyway.
 If a company policy refuses to run the script, ask your IT.
 
+Linux: in a terminal, in this folder, run sh install.sh. There is no
+shortcut: start Spine with spine-app.
+
 Update: extract the new zip and run the same script again. It updates Spine
 and Thalamus; your data stay.
 
-Uninstall, in this folder: on macOS run sh install.sh --uninstall in the
-Terminal, on Windows install.cmd -Uninstall in a Command Prompt. It removes
-Spine, Thalamus and the shortcut Dr.Thimble (on Windows also
+Uninstall, in this folder: on macOS and Linux run sh install.sh --uninstall
+in a terminal, on Windows install.cmd -Uninstall in a Command Prompt. It
+removes Spine, Thalamus and the shortcut Dr.Thimble (on Windows also
 %LOCALAPPDATA%\drthimble, where the shortcut's icon lies). uv and its Python
 stay. Your data stay in the instance folders of Spine and Thalamus; delete
 them yourself if you no longer need them:
   macOS:    ~/Library/Application Support/spine and .../thalamus
   Windows:  %LOCALAPPDATA%\spine and %LOCALAPPDATA%\thalamus
+  Linux:    ~/.local/share/spine and .../thalamus (or $XDG_DATA_HOME)
 
-On Windows, installing Thalamus is built but not tried yet.
+On Windows, installing Dr.Thimble is built but not tried yet.
