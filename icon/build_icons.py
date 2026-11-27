@@ -1,4 +1,5 @@
-"""Builds the bundle icon from the day icon, icon/day/drthimble-day.svg (mint):
+"""Builds the bundle icon from the day icon, icon/drthimble-day.svg (mint, made by
+icon/drthimble_day.py):
 
 - installer/drthimble.icns, the icon of ~/Applications/DrThimble.app (install.sh puts it into
   the bundle; build_zip.py puts it into the zip), and
@@ -25,7 +26,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LOGO = ROOT / "icon" / "day" / "drthimble-day.svg"
+LOGO = ROOT / "icon" / "drthimble-day.svg"
 ICNS = ROOT / "installer" / "drthimble.icns"
 ICO = ROOT / "installer" / "drthimble.ico"
 CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")

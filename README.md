@@ -1,4 +1,4 @@
-# <img src="icon/day/drthimble-day.svg" alt="" width="72" align="absmiddle"> Dr.Thimble
+# <img src="icon/drthimble-day.svg" alt="" width="72" align="absmiddle"> Dr.Thimble
 
 Dr.Thimble, Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, installs two programs in
 one go, for colleagues on macOS and Windows (and on Linux, without a shortcut):
@@ -178,7 +178,7 @@ then build a new zip.
 
 ## Icons
 
-The icon of the shortcut is the day icon `icon/day/drthimble-day.svg` (mint): an app icon does
+The icon of the shortcut is the day icon `icon/drthimble-day.svg` (mint): an app icon does
 not change with the system's mode, so it is the light one. `installer/drthimble.icns` (macOS) and
 `installer/drthimble.ico` (Windows) are built from it and committed:
 
@@ -189,16 +189,21 @@ python3 icon/build_icons.py
 It needs macOS (`iconutil`) and Google Chrome, which renders the SVG headless (`CHROME` names
 another Chrome binary). Run it again after changing the icon and commit both files.
 
-The day icons of all parts come from `python3 icon/day/day_icons.py`
-(`docs/superpowers/specs/2026-11-27-tag-icons-design.md`). The painted night logo, the thimble
-gentleman at the top of this README, is generated as well:
+Each part makes its own icons, next to each other: the day icon (light mode, a sign) and the
+painted night logo (dark mode). Spine's and Thalamus's are in their own repositories
+(`icon/spine_day.py`, `icon/thalamus_day.py`); the rules all four day icons follow are in
+`docs/superpowers/specs/2026-11-27-tag-icons-design.md`. Dr.Thimble's are in `icon/`:
 
 ```bash
-python3 icon/drthimble_logo.py icon/drthimble-logo.svg           # mint glow, the logo
-python3 icon/drthimble_logo.py drthimble-logo-violet.svg violet  # violet glow, when needed
+python3 icon/drthimble_day.py                                    # icon/drthimble-day.svg (mint)
+python3 icon/drthimble_logo.py icon/drthimble-logo.svg           # the painted logo (mint)
+python3 icon/drthimble_day.py drthimble-day-violet.svg violet    # violet, when needed
+python3 icon/drthimble_logo.py drthimble-logo-violet.svg violet
 ```
 
-Only the mint logo is kept as a file; the violet one is made with the second line when needed.
+Colliculus, the news radar to come, has its two in `icon/colliculus/` until it gets a repository
+of its own (`colliculus_day.py`, `colliculus_logo.py`, used the same way). Only the mint icons are
+kept as files; the violet ones are made when needed.
 
 ## The contract with Spine and Thalamus
 
