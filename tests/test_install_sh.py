@@ -384,6 +384,21 @@ def test_missing_git_stops_with_the_one_liner(kit):
     assert not any(c.startswith("uv") for c in kit.calls())
 
 
+
+def test_missing_git_on_linux_names_the_package_manager(kit, tmp_path):
+    # uname says Linux; PATH holds the stubs (without git) and only the system tools the script
+    # runs before it looks for git, so no git of the machine is found.
+    (kit.stubs / "git").unlink()
+    _write_stub(kit.stubs / "uname", "echo Linux\n")
+    system = tmp_path / "system"
+    system.mkdir()
+    (system / "dirname").symlink_to(shutil.which("dirname"))
+    out = kit.run(env={"PATH": f"{kit.stubs}:{system}"})
+    assert out.returncode == 1
+    assert "package manager" in out.stderr and "sudo apt install git" in out.stderr
+    assert "xcode-select" not in out.stderr
+    assert not any(c.startswith("uv") for c in kit.calls())
+
 def test_missing_uv_is_fetched_with_the_official_installer(kit):
     kit.without_uv()
     out = kit.run()

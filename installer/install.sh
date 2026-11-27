@@ -107,7 +107,11 @@ need_git() {
         xcode-select -p >/dev/null 2>&1 || git_path=""
     fi
     if [ -z "$git_path" ]; then
-        printf '%s: git is missing. Install it with: xcode-select --install\n' "$me" >&2
+        if is_darwin; then
+            printf '%s: git is missing. Install it with: xcode-select --install\n' "$me" >&2
+        else
+            printf "%s: git is missing. Install it with the system's package manager, e.g. sudo apt install git\n" "$me" >&2
+        fi
         printf '%s: then run this script again.\n' "$me" >&2
         exit 1
     fi
