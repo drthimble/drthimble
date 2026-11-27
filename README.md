@@ -194,9 +194,11 @@ another Chrome binary). Run it again after changing the logo and commit both fil
 The logo itself is generated:
 
 ```bash
-python3 icon/drthimble_logo.py icon/drthimble-logo.svg                # mint glow
-python3 icon/drthimble_logo.py icon/drthimble-logo-violet.svg violet  # violet glow
+python3 icon/drthimble_logo.py icon/drthimble-logo.svg           # mint glow, the logo
+python3 icon/drthimble_logo.py drthimble-logo-violet.svg violet  # violet glow, when needed
 ```
+
+Only the mint logo is kept as a file; the violet one is made with the second line when needed.
 
 ## The contract with Spine and Thalamus
 

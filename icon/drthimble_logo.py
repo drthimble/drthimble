@@ -11,10 +11,11 @@ outlines, seeded hammer-dent brush strokes (dark dent plus offset highlight)
 clipped to the brass, and the whole art softened like an upscaled 64 px
 texture. The glow sits in the monocle, a quiet gleam without rays.
 
-    python3 icon/drthimble_logo.py icon/drthimble-logo.svg
-    python3 icon/drthimble_logo.py icon/drthimble-logo-violet.svg violet
+    python3 icon/drthimble_logo.py icon/drthimble-logo.svg      # the logo (mint)
+    python3 icon/drthimble_logo.py drthimble-logo-violet.svg violet  # the violet one
 
-The optional second argument picks the glow: mint (default) or violet (405 nm).
+The optional second argument picks the glow: mint (default) or violet (405 nm). Only the mint
+logo is kept as a file; make the violet one with the second line when it is needed.
 """
 import math
 import random
