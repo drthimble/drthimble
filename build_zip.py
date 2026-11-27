@@ -201,8 +201,8 @@ def connection_keys(project: Path, name: str, venv: Path) -> dict[str, list[str]
     then runs the probe there (`uv run --frozen --no-sync python -I -B`); it imports the part
     from the export's own folder, put first on sys.path, so the answer is that of what gets
     built. Raises FileNotFoundError when there is no uv, subprocess.CalledProcessError when a
-    step fails (uv's and Python's output, which names the cause, goes to the terminal) and
-    ValueError when the probe prints no such answer."""
+    step fails (its cmd names the step, uv sync or uv run; uv's and Python's output, which names
+    the cause, goes to the terminal) and ValueError when the probe prints no such answer."""
     folder, probe = _KEY_PROBES[name]
     code = ("import json, sys\nsys.path.insert(0, sys.argv[1])\n" + probe +
             "print(json.dumps({block: sorted(found) for block, found in keys.items()}))\n")
@@ -572,8 +572,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(_UV_MISSING, file=sys.stderr)
                 return 2
             except subprocess.CalledProcessError as exc:
+                step = f"uv {exc.cmd[1]}"  # uv sync or uv run
+                hint = ("; uv sync installs the locked dependencies: it needs the network or a "
+                        "warm uv cache" if exc.cmd[1] == "sync" else "")
                 print(f"build_zip.py: asking {title} (exported from {given}) for the keys it "
-                      f"takes failed (uv run: rc {exc.returncode}, its output is above)",
+                      f"takes failed ({step}: rc {exc.returncode}, its output is above){hint}",
                       file=sys.stderr)
                 return 2
             except ValueError as exc:

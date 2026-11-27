@@ -1162,9 +1162,13 @@ def test_a_failed_question_for_the_keys_stops_before_building(tmp_path, monkeypa
                                "/usr/bin:/bin")
     assert _main(tmp_path, spine, thalamus) == 2
     captured = capsys.readouterr()
+    # The step that failed; a sync needs what installs need.
+    detail = {"sync": "(uv sync: rc 1, its output is above); uv sync installs the locked "
+                      "dependencies: it needs the network or a warm uv cache",
+              "run": "(uv run: rc 1, its output is above)"}[failing]
     assert captured.err.splitlines()[-1] == (
         f"build_zip.py: asking Spine (exported from {spine}) for the keys it takes failed "
-        "(uv run: rc 1, its output is above)")
+        f"{detail}")
     assert captured.out == ""
     assert list(build_temp.iterdir()) == []
     assert not (tmp_path / "out").exists()
