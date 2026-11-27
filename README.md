@@ -1,10 +1,29 @@
-# Dr. Thaddeus C. Thimble's Marvellous Remembering Engine
+<img src="icon/drthimble-logo.svg" alt="Dr.Thimble logo" width="96">
 
-Dr.Thimble is one package of two programs: Spine, the local app on your own machine, and
-Thalamus, which gives Claude Desktop and Claude Code access to the wikis and banks. The news
-radar is to join them later. This repository holds no program of its own: it holds the
-installers, the icon and the script that builds the zip colleagues install from. Its first state
-was taken over from knowledge-pipeline (Spine's repository) at `da6a659`.
+# Dr.Thimble
+
+Dr.Thimble, Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, installs two programs in
+one go, for colleagues on macOS and Windows (and on Linux, without a shortcut):
+
+- **[Spine](https://git.example.com/tcgoellnitz/knowledge-pipeline)** collects your chats with
+  AI tools into one local log and passes them on to Hindsight memory banks and git wikis. Its
+  local app runs all of it in the browser.
+- **[Thalamus](https://git.example.com/tcgoellnitz/knowledge-proxy)** is the MCP server for your
+  agents' memory: it gives Claude Desktop and Claude Code access to those wikis and banks.
+
+Spine writes the wikis and banks, Thalamus lets agents read them; both read the same connection
+blocks, and Spine can start Thalamus. Thalamus can also run alone, in a container (see its
+README). The news radar is to join them later.
+
+This repository holds no program of its own: it holds the installers, the icon and the script
+that builds the zip colleagues install from.
+
+- **Colleagues:** extract the zip, run `sh install.sh` (macOS, Linux) or double-click
+  `install.cmd` (Windows), then start **Dr.Thimble**. See [Installing](#installing).
+- **Maintainers:** `python3 build_zip.py --spine PATH --thalamus PATH` builds the zip. See
+  [Building the zip](#building-the-zip), [Versions](#versions), [Icons](#icons),
+  [The contract with Spine and Thalamus](#the-contract-with-spine-and-thalamus) and
+  [Development](#development).
 
 ## Installing
 
@@ -22,10 +41,13 @@ xcode-select --install                      # macOS
 winget install Git.Git                      # Windows
 ```
 
+On Linux, install git with the distribution's package manager.
+
 Then, in the extracted folder:
 
 - **macOS:** in the Terminal, `sh install.sh`. A double-click opens the script instead of
   running it.
+- **Linux:** in a terminal, `sh install.sh`.
 - **Windows:** double-click `install.cmd`. If SmartScreen says it protected your PC, click
   *More info*, then *Run anyway*; if a company policy refuses scripts, ask your IT.
 
@@ -43,21 +65,21 @@ Spine. From then on, start Dr.Thimble with that shortcut; it opens Spine.
   copied to `%LOCALAPPDATA%\drthimble\drthimble.ico`, so the extracted folder may be deleted.
 - **Linux:** `install.sh` makes no shortcut; start Spine with `spine-app`.
 
-Thalamus gets no shortcut and does not start: it runs when it is switched on in Spine's
-settings, or by hand with `thalamus app --include <spine.toml>` (the path of `spine.toml` is on
-the card **Instance** of Spine's settings page **Data & instance**); after that (or once the
-switch has been on), `thalamus app` is enough. A Thalamus that does not quit does not stop the
-script; it says so and goes on. A Spine that does not quit stops it, before anything has
-changed. The commands `spine`, `spine-app` and `thalamus` land in uv's folder for tools; when
-that folder is not on your `PATH`, the script says how to add it.
+Thalamus gets no shortcut and does not start: it runs when the switch **Start Thalamus with
+Spine** is on (Spine's settings page **Data & instance**), or by hand with
+`thalamus app --include <spine.toml>` (the path of `spine.toml` is on the card **Instance** of
+that page); after that (or once the switch has been on), `thalamus app` is enough. A Thalamus
+that does not quit does not stop the script; it says so and goes on. A Spine that does not quit
+stops it, before anything has changed. The commands `spine`, `spine-app` and `thalamus` land
+in uv's folder for tools; when that folder is not on your `PATH`, the script says how to add it.
 
 - **Update:** extract the new zip and run its script the same way. It quits Spine (a run that
   is going on ends with it) and Thalamus, installs the new wheels over the old ones, makes the
   shortcut again and starts Spine. The instance folders are not touched. If it keeps failing,
   `uv tool uninstall spine` (or `uv tool uninstall thalamus`, when the failing wheel is
   Thalamus's) and run the script again.
-- **Uninstall:** `sh install.sh --uninstall` (macOS) or `install.cmd -Uninstall` in a Command
-  Prompt (Windows), in the extracted folder. It quits Spine and Thalamus and removes both
+- **Uninstall:** `sh install.sh --uninstall` (macOS, Linux) or `install.cmd -Uninstall` in a
+  Command Prompt (Windows), in the extracted folder. It quits Spine and Thalamus and removes both
   environments and the shortcut (on Windows also the folder `%LOCALAPPDATA%\drthimble` with the
   shortcut's icon). uv, its Python and the instance folders with your data (Spine's and
   Thalamus's, next to each other: `spine` and `thalamus`) stay; delete them yourself when you no
@@ -88,9 +110,10 @@ zip gets a **build number**.
   `26k26p07`. It always has eight characters and sorts as text in the order of time. Nothing to
   raise by hand: every run makes a new one.
 
-The build is stamped into both wheels as a local version (`2.0.0rc1+26k26p07`), so that Spine
-and Thalamus can show which release from which build is installed. The zip names it in its file
-name, in `README.txt`, in the installer's first line and as the version of the macOS shortcut.
+The build is stamped into both wheels as a local version (`2.0.0rc1+26k26p07`). Spine and
+Thalamus show their release under their name; Spine shows the build as well, on the card
+**Instance** of its settings page **Data & instance**. The zip names the build in its file name,
+in `README.txt`, in the installer's first line and as the version of the macOS shortcut.
 
 ## Building the zip
 
@@ -99,59 +122,61 @@ python3 build_zip.py --spine ../knowledge-pipeline --thalamus ../knowledge-proxy
 python3 build_zip.py --spine ../knowledge-pipeline --thalamus ../knowledge-proxy --out-dir DIR
 ```
 
-`--spine` and `--thalamus` are both required: a git checkout of Spine (a folder whose
-`pyproject.toml` names the project `spine`) and one of Thalamus (project `thalamus`), each
-checked out at the state that is to ship. There is no zip without both.
+`--spine` and `--thalamus` are both required: a git checkout of Spine and one of Thalamus, each
+checked out at the state that is to ship. There is no zip without both. The script needs git
+and uv on `PATH`.
 
-Each wheel is built from what is **committed** in its checkout: the script exports `HEAD` with
-`git archive` into a temporary folder, adds the build to the release there and builds the wheel
-from that copy; the checkout itself does not change. Commit first: when a checkout has
-uncommitted changes to versioned files (changed or staged), the script stops, since they would
-be missing from the zip without a word. Unversioned files (`.idea/`, a stale `build/`) do not
-stop it and never get into the zip. A release that already carries a local version (`+`) stops
-it as well.
+A zip comes out only when every check below passes. When a check fails (or git or uv is
+missing, or an export or a build fails), the script says what is wrong in one line on stderr and
+stops with rc 2; the out folder is then not touched, and nothing is left in the temporary
+folder. The checks that need no uv come first, so that uv does not run while one of them fails:
 
-Both checkouts must **commit their `uv.lock`**: installs are pinned to it, as Thalamus's
-container is with `uv sync --locked`. In each export the script checks with `uv lock --check`
-that the lock is up to date with that `pyproject.toml`, then exports the locked versions with
-`uv export --frozen --no-hashes --no-emit-project --no-default-groups` (Spine's with
-`--extra app`) into `spine-constraints.txt` and `thalamus-constraints.txt` in the zip; the
-installers pass them to `uv tool install -c`. A checkout without a committed `uv.lock`, or with
-one that is out of date, stops the script. To update the dependencies of a part, run
-`uv lock --upgrade` (or `uv lock --upgrade-package NAME`) in that part's repository, run its
-suite, commit `uv.lock`, then build a new zip.
-
-Before it builds anything, the script checks the Python pin: the floor of `requires-python`
-(`>=X.Y`) in both checkouts must be exactly the Python that `install.sh` and `install.ps1` pin
-(`3.14`), and the two installers must pin the same one. When Spine or Thalamus moves to another
-Python, the pin in both installers moves with it, or there is no zip.
-
-Three more checks hold Spine and Thalamus together (the contract below); the first two run
-before anything is built, the third on each wheel as soon as it is built:
-
-- **Shared static files:** `static/base.css` and `static/htmx.min.js` must be the same, byte for
+- **The right checkouts:** `--spine` is a folder whose `pyproject.toml` names the project
+  `spine` in `[project]`, `--thalamus` one that names `thalamus`.
+- **One Python:** the floor of `requires-python` (`>=X.Y`) in both checkouts is exactly the
+  Python that `install.sh` and `install.ps1` pin (`3.14`), and the two installers pin the same
+  one. When Spine or Thalamus moves to another Python, the pin in both installers moves with it,
+  or there is no zip.
+- **Built from what is committed:** each wheel is built from `HEAD` of its checkout. The script
+  exports it with `git archive` into a temporary folder, adds the build to the release there and
+  builds the wheel from that copy; the checkout itself does not change. A checkout with
+  uncommitted changes to versioned files (changed or staged) stops it, since they would be
+  missing from the zip without a word. Unversioned files (`.idea/`, a stale `build/`) do not stop
+  it and never get into the zip. A release without a `version`, or one that already carries a
+  local version (`+`), stops it as well.
+- **Shared static files:** `static/base.css` and `static/htmx.min.js` are the same, byte for
   byte, in both exports (Spine's `spine_app/web/static/`, Thalamus'
   `src/thalamus/interfaces/web/static/`). When one is missing on a side or they differ, copy the
   newer one over the other and commit it.
+- **Pinned installs:** both checkouts commit their `uv.lock` (Thalamus's container installs
+  from it as well, with `uv sync --locked`). In each export the script checks with
+  `uv lock --check` that the lock is up to date with that `pyproject.toml`, then exports the
+  locked versions with `uv export --frozen --no-hashes --no-emit-project --no-default-groups`
+  (Spine's with `--extra app`) into `spine-constraints.txt` and `thalamus-constraints.txt` in the
+  zip; the installers pass them to `uv tool install -c`, so every install of one zip gets the
+  same packages. A checkout without a committed `uv.lock`, or with one that is out of date,
+  stops the script.
 - **Connection keys:** each export is asked which keys it takes (`uv sync --frozen --no-dev
-  --no-install-project` into an environment next to the export, then `uv run --no-sync python`
-  importing the export's own sources): Spine's `WIKI_CONNECTION_KEYS` and
+  --no-install-project` into an environment next to the export, then `uv run --frozen --no-sync
+  python` importing the export's own sources): Spine's `WIKI_CONNECTION_KEYS` and
   `HINDSIGHT_CONNECTION_KEYS` (`spine/config.py`) must equal the fields of Thalamus'
   `WikiConnection` and `HindsightConnection` (`thalamus/core/connections.py`), and Spine's
   Hindsight sinks must still take `hindsight` and `bank` (`SINK_PROVIDER_KEYS`), which Thalamus
-  reads from Spine's `[sinks.*]`. The message lists the keys only one side has.
-- **Wheels:** Spine's wheel must declare the console script `spine`, the gui script `spine-app`
-  and the extra `app`, Thalamus' the console script `thalamus` (read from the `entry_points.txt`
-  and `METADATA` in the wheel). The message names what is missing.
+  reads from Spine's `[sinks.*]`. The message lists the keys only one side has. `uv sync` needs
+  the network or a warm uv cache.
+- **Wheels:** checked on each wheel as soon as it is built (`uv build`, in its export): Spine's
+  must declare the console script `spine`, the gui script `spine-app` and the extra `app`,
+  Thalamus' the console script `thalamus` (read from the `entry_points.txt` and `METADATA` in the
+  wheel). The message names what is missing.
 
-The script needs git and uv on `PATH`. It builds both wheels (`uv build`, in each export), puts
-them and the constraints into the zip with the files of `installer/`, fills in the build and the
-releases (`{build}`, `{spine_version}` and `{thalamus_version}` in the scripts and `README.txt`;
-the releases without the build), sets the line endings of the scripts itself, and prints the zip's
-path. When a path is no checkout of its project, the pin does not match, a checkout has uncommitted
-changes or is no git checkout, its `uv.lock` is not committed or out of date, one of the three
-checks above fails, git or uv is missing or an export or a build fails, it says so in one line and
-stops with rc 2; the out folder is then not touched, and nothing is left in the temporary folder.
+Then the script puts both wheels and the constraints into the zip with the files of
+`installer/`, fills in the build and the releases (`{build}`, `{spine_version}` and
+`{thalamus_version}` in the scripts and `README.txt`; the releases without the build), sets the
+line endings of the scripts itself, and prints the zip's path.
+
+To update the dependencies of a part, run `uv lock --upgrade` (or
+`uv lock --upgrade-package NAME`) in that part's repository, run its suite, commit `uv.lock`,
+then build a new zip.
 
 ## Icons
 
@@ -214,8 +239,8 @@ change to any of them on their side needs a change here:
 - **Starting Thalamus by hand:** `thalamus app --include <spine.toml>` once, then
   `thalamus app`.
 - **Spine starts Thalamus** with `thalamus app --include <spine.toml> --no-browser` (the switch
-  `[app] thalamus` and the card **Agent access** on its overview); Spine's side of this is in
-  its `docs/app.md`.
+  **Start Thalamus with Spine**, `[app] thalamus`, and Thalamus' row in the card
+  **Companion apps** on its overview); Spine's side of this is in its `docs/app.md`.
 - **Instance folders**, which the installers name and never touch: on macOS
   `~/Library/Application Support/spine` and `.../thalamus`, on Linux `$XDG_DATA_HOME/spine` and
   `.../thalamus` (or below `~/.local/share`), on Windows `%LOCALAPPDATA%\spine` and
@@ -232,3 +257,5 @@ uv run --with pytest pytest -q
 `install.cmd` stay ASCII (Windows PowerShell 5.1 reads a script without BOM in the ANSI code
 page). The tests that run `install.ps1` need `pwsh` on `PATH` and are skipped without it; the
 Windows installer is built but not yet tried on Windows.
+
+This repository's first state came from Spine's repository at `da6a659`.
