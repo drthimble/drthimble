@@ -67,6 +67,10 @@ _SCRIPTS = [
 ]
 # Binary files, copied as they are.
 _BINARIES = ["drthimble.icns", "drthimble.ico"]
+# The static files both apps serve (one look), byte for byte the same in both, and the folder
+# each checkout keeps them in.
+_SHARED_STATIC = ["base.css", "htmx.min.js"]
+_STATIC_DIRS = {"spine": "spine_app/web/static", "thalamus": "src/thalamus/interfaces/web/static"}
 
 
 def build_number(when: datetime) -> str:
@@ -173,6 +177,35 @@ def build_wheel(out_dir: Path, project: Path) -> Path:
     if len(wheels) != 1:
         raise RuntimeError(f"found {len(wheels)} wheels in {out_dir}, expected exactly one")
     return wheels[0]
+
+
+def check_shared_static(spine: Path, thalamus: Path) -> None:
+    """Checks that the exports spine and thalamus hold each file of _SHARED_STATIC, byte for byte
+    the same, in their static folders (_STATIC_DIRS). Raises ValueError, in one line naming the
+    file, when one is missing on a side or the two differ."""
+    for name in _SHARED_STATIC:
+        sides = {}
+        for title, export, folder in (("Spine", spine, _STATIC_DIRS["spine"]),
+                                      ("Thalamus", thalamus, _STATIC_DIRS["thalamus"])):
+            try:
+                data = (export / folder / name).read_bytes()
+            except FileNotFoundError:
+                data = None
+            sides[title] = (f"{folder}/{name}", data)
+        (spine_path, spine_data), (thalamus_path, thalamus_data) = sides.values()
+        where = f"Spine's {spine_path}, Thalamus' {thalamus_path}"
+        if spine_data is None and thalamus_data is None:
+            raise ValueError(f"static/{name} is missing in both Spine and Thalamus ({where}); "
+                             "both apps serve it")
+        if spine_data is None or thalamus_data is None:
+            missing, there = ("Spine", "Thalamus") if spine_data is None else ("Thalamus",
+                                                                               "Spine")
+            raise ValueError(f"static/{name} is missing in {missing} ({where}); copy it from "
+                             f"{there} and commit it: both apps serve the same file")
+        if spine_data != thalamus_data:
+            raise ValueError(f"static/{name} differs between Spine and Thalamus ({where}); copy "
+                             "it from the newer side to the other and commit it: both apps "
+                             "serve the same file")
 
 
 def _zip_info(name: str, mode: int) -> zipfile.ZipInfo:
@@ -297,16 +330,18 @@ def assemble(build: str, spine_wheel: Path, thalamus_wheel: Path, spine_constrai
 def main(argv: list[str] | None = None) -> int:
     """Checks the checkouts given with --spine and --thalamus (both required: the zip installs
     both), the Python pin and that neither checkout has uncommitted changes; then exports what
-    is committed in each into a temporary folder, checks that its committed uv.lock is up to
-    date and exports its constraints from it, stamps its release with the build of this run
-    (local time), builds its wheel there and assembles the zip in --out-dir (default dist/ next
-    to this script, created when missing); prints the zip's path. When a path is no checkout of
-    its project, a requires-python floor is not the installers' pin, the installers disagree, a
-    checkout has uncommitted changes or is no git checkout, has no committed uv.lock or one that
-    is out of date, a release has no version or already a local one, git or uv is missing, an
-    export or a build fails or a wheel is not a pure-Python one of its project, it says so in
-    one line on stderr and returns 2; the out folder is then not touched, and uv does not run
-    while a check that needs no uv fails. The checkouts themselves are never changed."""
+    is committed in each into a temporary folder, checks that both exports hold the same shared
+    static files, checks that each committed uv.lock is up to date and exports its constraints
+    from it, stamps each release with the build of this run (local time), builds each wheel
+    there and assembles the zip in --out-dir (default dist/ next to this script, created when
+    missing); prints the zip's path. When a path is no checkout of its project, a
+    requires-python floor is not the installers' pin, the installers disagree, a checkout has
+    uncommitted changes or is no git checkout, has no committed uv.lock or one that is out of
+    date, a release has no version or already a local one, a shared static file is missing or
+    differs, git or uv is missing, an export or a build fails or a wheel is not a pure-Python
+    one of its project, it says so in one line on stderr and returns 2; the out folder is then
+    not touched, the temporary folder is removed, and uv does not run while a check that needs
+    no uv fails. The checkouts themselves are never changed."""
     parser = argparse.ArgumentParser(prog="build_zip.py", description=__doc__.splitlines()[0])
     parser.add_argument("--spine", type=Path, required=True, metavar="PATH",
                         help="a checkout of Spine, whose wheel goes into the zip")
@@ -378,6 +413,13 @@ def main(argv: list[str] | None = None) -> int:
                       file=sys.stderr)
                 return 2
             exports.append((title, name, given, export, stamped))
+        # Both apps serve the same base.css and htmx; a change on one side only would give the
+        # two apps of one zip different looks (or a different htmx).
+        try:
+            check_shared_static(exports[0][3], exports[1][3])
+        except ValueError as exc:
+            print(f"build_zip.py: {exc}", file=sys.stderr)
+            return 2
         wheels, constraints = [], []
         # Both locks checked and exported before the releases are stamped (uv lock --check takes
         # the stamped version for a change of the project) and before either wheel is built.

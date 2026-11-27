@@ -34,6 +34,8 @@ ICONS = ["drthimble.icns", "drthimble.ico"]
 CONSTRAINTS = ["spine-constraints.txt", "thalamus-constraints.txt"]
 FILES = {WHEEL, THALAMUS_WHEEL, *CONSTRAINTS, *TEXTS, *ICONS}
 PLACEHOLDERS = ["{build}", "{version}", "{spine_version}", "{thalamus_version}"]
+# The shared static files of both fake checkouts.
+STATIC = {"base.css": b":root { --ink: #222; }\n", "htmx.min.js": b"var htmx = {};\n"}
 posix_only = pytest.mark.skipif(os.name == "nt", reason="the stub uv is a sh script")
 
 
@@ -95,8 +97,8 @@ def _checkout(folder: Path, name: str, requires: str | None = ">=3.14",
               release: str | None = None, git: bool = True, lock: bool = True) -> Path:
     """A git repository with one commit of the pyproject.toml of a checkout of the project name,
     with version = release (Spine's or Thalamus's release by default) and requires-python =
-    requires (none when None), plus a tracked README.md and (with lock) a fake uv.lock; with
-    git=False only the folder."""
+    requires (none when None), plus a tracked README.md, the shared static files (STATIC, in the
+    folder of that project) and (with lock) a fake uv.lock; with git=False only the folder."""
     folder.mkdir()
     if release is None:
         release = SPINE_RELEASE if name == "spine" else THALAMUS_RELEASE
@@ -105,6 +107,10 @@ def _checkout(folder: Path, name: str, requires: str | None = ">=3.14",
         f'[project]\nname = "{name}"\nversion = "{release}"\n{line}\n'
         f'[project.scripts]\n{name} = "{name}.cli:main"\n', encoding="utf-8")
     (folder / "README.md").write_text(f"# {name}\n", encoding="utf-8")
+    static = folder / build_zip._STATIC_DIRS[name]
+    static.mkdir(parents=True)
+    for file, data in STATIC.items():
+        (static / file).write_bytes(data)
     if lock:
         (folder / "uv.lock").write_text(f"# the lock of {name}\n", encoding="utf-8")
     if git:
@@ -132,6 +138,27 @@ def fixed_now(monkeypatch, tmp_path):
     tmp_path (a folder without git there stays one)."""
     monkeypatch.setattr(build_zip, "datetime", _FixedNow)
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+
+
+@pytest.fixture
+def build_temp(monkeypatch, tmp_path):
+    """The folder main() makes its temporary folder in (tempfile's), so that a test can see
+    that nothing is left behind there."""
+    folder = tmp_path / "temp"
+    folder.mkdir()
+    monkeypatch.setattr(build_zip.tempfile, "tempdir", str(folder))
+    return folder
+
+
+def _commit_change(checkout: Path, relative: str, data: bytes | None) -> None:
+    """Writes data to checkout/relative (deletes it when None) and commits that."""
+    path = checkout / relative
+    if data is None:
+        path.unlink()
+    else:
+        path.write_bytes(data)
+    _git(checkout, "add", "-A")
+    _git(checkout, "commit", "-q", "-m", f"change {relative}")
 
 
 def _git_only(folder: Path) -> Path:
@@ -948,3 +975,44 @@ def test_main_stamps_both_wheels_with_one_build(tmp_path, monkeypatch, capsys):
     with zipfile.ZipFile(out / ZIP) as z:
         assert z.read(f"{FOLDER}/{WHEEL}") == b"wheel of spine"
         assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == b"wheel of thalamus"
+
+
+_SPINE_STATIC = "spine_app/web/static"
+_THALAMUS_STATIC = "src/thalamus/interfaces/web/static"
+
+
+@pytest.mark.parametrize("file", ["base.css", "htmx.min.js"])
+@pytest.mark.parametrize("case", ["missing in spine", "missing in thalamus", "missing in both",
+                                  "only in spine's folder, not committed", "differs"])
+def test_shared_static_files_must_be_equal(tmp_path, capsys, uv_calls, build_temp, file, case):
+    spine, thalamus = _checkouts(tmp_path)
+    if case in ("missing in spine", "missing in both"):
+        _commit_change(spine, f"{_SPINE_STATIC}/{file}", None)
+    if case in ("missing in thalamus", "missing in both"):
+        _commit_change(thalamus, f"{_THALAMUS_STATIC}/{file}", None)
+    if case == "only in spine's folder, not committed":
+        # The build takes what is committed: a file only in the folder is missing there.
+        _commit_change(spine, f"{_SPINE_STATIC}/{file}", None)
+        (spine / _SPINE_STATIC / file).write_bytes(STATIC[file])
+    if case == "differs":
+        _commit_change(thalamus, f"{_THALAMUS_STATIC}/{file}", STATIC[file] + b"/* newer */\n")
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    where = f"Spine's {_SPINE_STATIC}/{file}, Thalamus' {_THALAMUS_STATIC}/{file}"
+    expected = {
+        "missing in spine": f"static/{file} is missing in Spine ({where}); copy it from "
+                            "Thalamus and commit it: both apps serve the same file",
+        "missing in thalamus": f"static/{file} is missing in Thalamus ({where}); copy it from "
+                               "Spine and commit it: both apps serve the same file",
+        "missing in both": f"static/{file} is missing in both Spine and Thalamus ({where}); "
+                           "both apps serve it",
+        "differs": f"static/{file} differs between Spine and Thalamus ({where}); copy it from "
+                   "the newer side to the other and commit it: both apps serve the same file",
+    }
+    expected["only in spine's folder, not committed"] = expected["missing in spine"]
+    assert captured.err == f"build_zip.py: {expected[case]}\n"
+    assert captured.out == ""
+    # Checked before uv runs; the exports are gone.
+    assert uv_calls == []
+    assert list(build_temp.iterdir()) == []
+    assert not (tmp_path / "out").exists()
