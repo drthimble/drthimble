@@ -58,9 +58,12 @@ macht `python3 icon/day/day_icons.py OUT_DIR violet`, wenn es gebraucht wird.
   `icon/day/drthimble-day.svg`. Die `.icns` hat wieder die 1024-px-Stufe: Das Tag-Icon hat keine
   Körnung und bleibt klein.
 - **Oberflächen:** Spine und Thalamus zeigen in der Seitenleiste und als Tab-Icon je nach Modus
-  des Systems (`prefers-color-scheme`) das Tag-Icon (hell) oder das gemalte Logo (dunkel), als
-  `<picture>` bzw. `<link rel="icon" media=…>`. Das Tag-Icon liegt dort als Kopie in `static/`
-  (`spine-day.svg`, `thalamus-day.svg`). `base.css`, in beiden gleich, nimmt dem Tag-Icon den
+  des Systems (`prefers-color-scheme`) das Tag-Icon (hell) oder das gemalte Logo (dunkel). Die
+  Seitenleiste nimmt dafür ein `<picture>`. Das Tab-Icon ist ein eigenes SVG mit beiden Icons
+  (`spine-favicon.svg`, `thalamus-favicon.svg`), das per `@media` selbst umschaltet, denn Chrome
+  beachtet `media` an `<link rel="icon">` nicht. Das `.ico` für Browser ohne SVG-Favicon ist das
+  Tag-Icon. Beides baut `icon/build_app_icons.py` im jeweiligen Repo. Das Tag-Icon liegt dort als
+  Kopie in `static/` (`spine-day.svg`, `thalamus-day.svg`). `base.css`, in beiden gleich, nimmt dem Tag-Icon den
   Schatten und vergrößert es (`--logo-scale:1.2`), bis seine Kachel so groß ist wie das gemalte
   Logo.
 
