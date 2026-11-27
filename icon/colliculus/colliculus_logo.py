@@ -1,15 +1,16 @@
-"""Colliculus logo (draft), Vanilla-WoW style: a floating eyeball with its optic nerve.
+"""Colliculus logo, Vanilla-WoW style: a floating eyeball with its optic nerve.
 
 The superior colliculus notices what is new and turns the eye towards it. The eye
 floats, gazing at a spark (the new thing); the optic nerve trails behind it like a
-comet's tail and ends in a glowing knot, the colliculus itself. Sister icon of
+comet's tail and ends in a glowing knot, the colliculus itself: its four little
+hills (corpora quadrigemina). Sister icon of
 Spine, Thalamus and Dr.Thimble: same 64-unit grid, bevelled edge, grain, vignette
 and mint or 405 nm violet glow.
 
-    python3 icon/colliculus/colliculus_logo.py icon/colliculus/colliculus-a-mint.svg a mint
+    python3 icon/colliculus/colliculus_logo.py icon/colliculus/colliculus-logo.svg
+    python3 icon/colliculus/colliculus_logo.py icon/colliculus/colliculus-logo-violet.svg violet
 
-Variant a: smaller eye, single glowing knot. Variant b: larger eye, S-curved
-nerve, the knot as the four little hills (corpora quadrigemina).
+The optional second argument picks the glow: mint (default) or violet (405 nm).
 """
 import math
 import random
@@ -22,12 +23,9 @@ PALETTES = {
                  c0="#f2fff8", c1="#a8f5d6", c2="#2f9e83", ir0="#c8ffe4", ir1="#2f9e83", ir2="#0a2a24"),
 }
 
-VARIANTS = {
-    "a": dict(eye=(36.0, 27.0), r=11.0, spark=(51.0, 11.0), spark_s=1.0,
-              nerve=((33, 30), (16, 30), (32, 53), (12, 53)), w=(9.0, 2.4), node="knot"),
-    "b": dict(eye=(35.0, 25.0), r=13.0, spark=(53.0, 9.5), spark_s=0.8,
-              nerve=((32, 29), (10, 32), (46, 51), (17, 54)), w=(10.0, 2.6), node="hills"),
-}
+# Eye, spark and the nerve's Bezier with its width at the eye and at the knot.
+LAYOUT = dict(eye=(35.0, 25.0), r=13.0, spark=(53.0, 9.5), spark_s=0.8,
+              nerve=((32, 29), (10, 32), (46, 51), (17, 54)), w=(10.0, 2.6))
 
 
 def f(x: float) -> str:
@@ -89,8 +87,8 @@ def star(x, y, s):
             f"L{f(x)},{f(y + k)} L{f(x - m)},{f(y + m)} L{f(x - k)},{f(y)} L{f(x - m)},{f(y - m)} Z")
 
 
-def build(variant: str = "a", palette: str = "mint") -> str:
-    v, p = VARIANTS[variant], PALETTES[palette]
+def build(palette: str = "mint") -> str:
+    v, p = LAYOUT, PALETTES[palette]
     rnd = random.Random(17)
     cx, cy = v["eye"]
     r = v["r"]
@@ -113,13 +111,9 @@ def build(variant: str = "a", palette: str = "mint") -> str:
     fib.append(f'<path d="{line(hl[6:-6])}" stroke="#ffd8c8" stroke-width="0.8" opacity="0.65"/>')
 
     nx, ny = pts[-1]
-    if v["node"] == "knot":
-        node = (f'<circle cx="{f(nx)}" cy="{f(ny)}" r="3.6" fill="url(#flesh)" stroke="#1a0608" stroke-width="1.2"/>'
-                f'<path d="M{f(nx - 2)},{f(ny - 0.6)} Q{f(nx)},{f(ny - 2.4)} {f(nx + 2)},{f(ny - 0.8)}" fill="none" stroke="#ffd8c8" stroke-width="0.6" opacity="0.6"/>')
-    else:
-        node = "".join(
-            f'<circle cx="{f(nx + dx)}" cy="{f(ny + dy)}" r="2.15" fill="url(#flesh)" stroke="#1a0608" stroke-width="0.9"/>'
-            for dx, dy in ((-1.9, -1.7), (1.9, -1.7), (-1.9, 1.9), (1.9, 1.9)))
+    node = "".join(
+        f'<circle cx="{f(nx + dx)}" cy="{f(ny + dy)}" r="2.15" fill="url(#flesh)" stroke="#1a0608" stroke-width="0.9"/>'
+        for dx, dy in ((-1.9, -1.7), (1.9, -1.7), (-1.9, 1.9), (1.9, 1.9)))
 
     vein = veins(rnd, cx, cy, r, gx, gy, 14)
     stri = "".join(
@@ -248,4 +242,4 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 if __name__ == "__main__":
     out = sys.argv[1]
     with open(out, "w") as fh:
-        fh.write(build(sys.argv[2] if len(sys.argv) > 2 else "a", sys.argv[3] if len(sys.argv) > 3 else "mint"))
+        fh.write(build(sys.argv[2] if len(sys.argv) > 2 else "mint"))

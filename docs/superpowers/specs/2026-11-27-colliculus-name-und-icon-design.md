@@ -54,7 +54,7 @@ und `brush`), Leuchten in Minze (Standard) oder Violett (405 nm).
   vier kleinen Hügel (Corpora quadrigemina). Das große Auge liest sich klein besser. Die Hügel
   sieht man nur in der großen Fassung, als Detail bleiben sie trotzdem.
 
-Dateien in `icon/colliculus/`: der Generator `colliculus_logo.py`, die vier SVGs und
-`colliculus-entwuerfe.png` (alle Varianten in 256, 64 und 32 px, dazu die Familie im Vergleich).
-Die Dateien liegen vorläufig hier. Wenn das Radar seine App bekommt, ziehen sie in dessen Repo um
-(dort genügt Variante B).
+Dateien in `icon/colliculus/`: der Generator `colliculus_logo.py` (nur noch Variante B) und
+seine beiden SVGs, `colliculus-logo.svg` (Minze) und `colliculus-logo-violet.svg`. Variante A
+steht im Commit `9271a54`. Die Dateien liegen vorläufig hier; wenn das Radar seine App bekommt,
+ziehen sie in dessen Repo um.
