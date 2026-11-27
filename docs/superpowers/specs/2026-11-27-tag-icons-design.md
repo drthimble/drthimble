@@ -1,7 +1,7 @@
 # Tag-Icons für Spine, Thalamus, Dr.Thimble und Colliculus
 
-Status: **Gestaltung freigegeben (2026-11-27).** Noch nicht eingebaut: weder als App-Icon noch in
-den Oberflächen.
+Status: **Gestaltung freigegeben und eingebaut (2026-11-27):** App-Icon von Dr.Thimble, Logo und
+Tab-Icon von Spine und Thalamus, alles in Minze.
 
 ## Warum
 
@@ -51,12 +51,20 @@ Nachtmodus.
 `icon/day/day_icons.py` erzeugt die acht SVGs daneben: `<teil>-day.svg` (Minze) und
 `<teil>-day-violet.svg` für `spine`, `thalamus`, `drthimble`, `colliculus`.
 
+## Eingebaut
+
+- **App-Icon:** `icon/build_icons.py` baut `drthimble.icns`/`drthimble.ico` aus
+  `icon/day/drthimble-day.svg`. Die `.icns` hat wieder die 1024-px-Stufe: Das Tag-Icon hat keine
+  Körnung und bleibt klein.
+- **Oberflächen:** Spine und Thalamus zeigen in der Seitenleiste und als Tab-Icon je nach Modus
+  des Systems (`prefers-color-scheme`) das Tag-Icon (hell) oder das gemalte Logo (dunkel), als
+  `<picture>` bzw. `<link rel="icon" media=…>`. Das Tag-Icon liegt dort als Kopie in `static/`
+  (`spine-day.svg`, `thalamus-day.svg`). `base.css`, in beiden gleich, nimmt dem Tag-Icon den
+  Schatten und vergrößert es (`--logo-scale:1.2`), bis seine Kachel so groß ist wie das gemalte
+  Logo.
+
 ## Was noch folgt
 
-- **App-Icon:** `icon/build_icons.py` von `drthimble-logo.svg` auf `icon/day/drthimble-day.svg`
-  umstellen und `drthimble.icns`/`drthimble.ico` neu bauen.
-- **Oberflächen:** Spine und Thalamus zeigen ihr Icon je nach Modus (`prefers-color-scheme`).
-  Das gehört in deren Repos; dorthin ziehen dann auch die Tag-Icons um, das von Colliculus ins
-  Radar-Repo.
+- **Colliculus:** Tag- und Nacht-Icon ziehen ins Radar-Repo, wenn es seine App bekommt.
 - **Dr.Thimble** hat noch keine eigene Oberfläche. Sein gemaltes Icon bleibt im Repo, bis es eine
   gibt.

@@ -1,4 +1,4 @@
-"""Builds the bundle icon from the logo, icon/drthimble-logo.svg:
+"""Builds the bundle icon from the day icon, icon/day/drthimble-day.svg (mint):
 
 - installer/drthimble.icns, the icon of ~/Applications/DrThimble.app (install.sh puts it into
   the bundle; build_zip.py puts it into the zip), and
@@ -9,8 +9,9 @@
 
 macOS only: Google Chrome renders the SVG (headless, each size from the vector, so the small
 sizes stay sharp; CHROME names another Chrome binary) and iconutil makes the .icns. Run it again
-after changing the logo and commit the two files. The .icns leaves out 1024 px (512@2x): the
-logo's grain does not compress, and that one size alone would double the file.
+after changing the icon and commit the two files. The app icon is the day icon because an .icns or
+.ico does not change with the system's mode; the painted night logo, icon/drthimble-logo.svg,
+stays for the README and for a surface of Dr.Thimble's own.
 """
 # Runs under macOS's /usr/bin/python3 (3.9) as well: the PEP 604 annotations stay unevaluated.
 from __future__ import annotations
@@ -24,7 +25,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LOGO = ROOT / "icon" / "drthimble-logo.svg"
+LOGO = ROOT / "icon" / "day" / "drthimble-day.svg"
 ICNS = ROOT / "installer" / "drthimble.icns"
 ICO = ROOT / "installer" / "drthimble.ico"
 CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
@@ -35,7 +36,7 @@ ICNS_SIZES = {
     "icon_32x32.png": 32, "icon_32x32@2x.png": 64,
     "icon_128x128.png": 128, "icon_128x128@2x.png": 256,
     "icon_256x256.png": 256, "icon_256x256@2x.png": 512,
-    "icon_512x512.png": 512,
+    "icon_512x512.png": 512, "icon_512x512@2x.png": 1024,
 }
 ICO_SIZES = [16, 24, 32, 48, 64, 128, 256]
 
