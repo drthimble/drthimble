@@ -48,8 +48,9 @@ Nachtmodus.
 
 ## Dateien
 
-`icon/day/day_icons.py` erzeugt die acht SVGs daneben: `<teil>-day.svg` (Minze) und
-`<teil>-day-violet.svg` für `spine`, `thalamus`, `drthimble`, `colliculus`.
+`icon/day/day_icons.py` erzeugt die vier SVGs daneben, `<teil>-day.svg` (Minze) für `spine`,
+`thalamus`, `drthimble`, `colliculus`. Wie bei den gemalten Logos liegt nur Minze im Repo; Violett
+macht `python3 icon/day/day_icons.py OUT_DIR violet`, wenn es gebraucht wird.
 
 ## Eingebaut
 

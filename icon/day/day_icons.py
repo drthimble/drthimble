@@ -13,11 +13,11 @@ little hills). Mint (default) or violet (405 nm), like the night icons.
 - Colliculus: the eyeball gazing up and right, with a highlight; the nerve sags
   down to the knot.
 
-    python3 icon/day/day_icons.py            # writes the eight SVGs next to this file
-    python3 icon/day/day_icons.py OUT_DIR
+    python3 icon/day/day_icons.py                 # the four mint SVGs, next to this file
+    python3 icon/day/day_icons.py OUT_DIR violet  # the four violet ones, when needed
 
-Files: <part>-day.svg (mint) and <part>-day-violet.svg, part being spine,
-thalamus, drthimble and colliculus.
+Files: <part>-day.svg (mint) or <part>-day-violet.svg, part being spine, thalamus,
+drthimble and colliculus. Only the mint ones are kept in the repo.
 """
 import math
 import sys
@@ -121,8 +121,8 @@ ICONS = {"spine": ("Spine", spine), "thalamus": ("Thalamus", thalamus),
 
 if __name__ == "__main__":
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent
+    palette = sys.argv[2] if len(sys.argv) > 2 else "mint"
     out.mkdir(parents=True, exist_ok=True)
+    suffix = "" if palette == "mint" else f"-{palette}"
     for key, (title, fn) in ICONS.items():
-        for palette, acc in ACCENT.items():
-            suffix = "" if palette == "mint" else "-violet"
-            (out / f"{key}-day{suffix}.svg").write_text(frame(fn(acc), title), encoding="utf-8")
+        (out / f"{key}-day{suffix}.svg").write_text(frame(fn(ACCENT[palette]), title), encoding="utf-8")

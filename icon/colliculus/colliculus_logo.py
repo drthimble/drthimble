@@ -8,9 +8,10 @@ Spine, Thalamus and Dr.Thimble: same 64-unit grid, bevelled edge, grain, vignett
 and mint or 405 nm violet glow.
 
     python3 icon/colliculus/colliculus_logo.py icon/colliculus/colliculus-logo.svg
-    python3 icon/colliculus/colliculus_logo.py icon/colliculus/colliculus-logo-violet.svg violet
+    python3 icon/colliculus/colliculus_logo.py colliculus-logo-violet.svg violet
 
-The optional second argument picks the glow: mint (default) or violet (405 nm).
+The optional second argument picks the glow: mint (default) or violet (405 nm). Only
+the mint logo is kept in the repo; make the violet one when you need it.
 """
 import math
 import random

@@ -55,6 +55,6 @@ und `brush`), Leuchten in Minze (Standard) oder Violett (405 nm).
   sieht man nur in der großen Fassung, als Detail bleiben sie trotzdem.
 
 Dateien in `icon/colliculus/`: der Generator `colliculus_logo.py` (nur noch Variante B) und
-seine beiden SVGs, `colliculus-logo.svg` (Minze) und `colliculus-logo-violet.svg`. Variante A
+`colliculus-logo.svg` (Minze); Violett macht der Generator bei Bedarf. Variante A
 steht im Commit `9271a54`. Die Dateien liegen vorläufig hier; wenn das Radar seine App bekommt,
 ziehen sie in dessen Repo um.
