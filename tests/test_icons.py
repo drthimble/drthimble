@@ -1,5 +1,5 @@
 """icon/build_icons.py and the bundle icons it makes: installer/drthimble.icns (macOS) and
-installer/drthimble.ico (Windows), both drawn from icon/drthimble-logo.svg."""
+installer/drthimble.ico (Windows), both drawn from the day icon icon/day/drthimble-day.svg."""
 import struct
 from pathlib import Path
 

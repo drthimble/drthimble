@@ -180,18 +180,20 @@ then build a new zip.
 
 ## Icons
 
-The icon of the shortcut is the thimble gentleman of `icon/drthimble-logo.svg`.
-`installer/drthimble.icns` (macOS) and `installer/drthimble.ico` (Windows) are built from it and
-committed:
+The icon of the shortcut is the day icon `icon/day/drthimble-day.svg` (mint): an app icon does
+not change with the system's mode, so it is the light one. `installer/drthimble.icns` (macOS) and
+`installer/drthimble.ico` (Windows) are built from it and committed:
 
 ```bash
 python3 icon/build_icons.py
 ```
 
 It needs macOS (`iconutil`) and Google Chrome, which renders the SVG headless (`CHROME` names
-another Chrome binary). Run it again after changing the logo and commit both files.
+another Chrome binary). Run it again after changing the icon and commit both files.
 
-The logo itself is generated:
+The day icons of all parts come from `python3 icon/day/day_icons.py`
+(`docs/superpowers/specs/2026-11-27-tag-icons-design.md`). The painted night logo, the thimble
+gentleman at the top of this README, is generated as well:
 
 ```bash
 python3 icon/drthimble_logo.py icon/drthimble-logo.svg           # mint glow, the logo
