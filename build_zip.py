@@ -2,23 +2,27 @@
 
 Dr.Thimble is Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, Spine and Thalamus in one
 package. The zip holds one folder DrThimble-<build>/ with the wheel of Spine and the wheel of
-Thalamus, install.sh (macOS) with drthimble.icns (the icon of its app bundle), install.ps1 plus
-install.cmd (Windows) with drthimble.ico (the icon of its Start menu entry) and README.txt. The
-build is the local time of the run (26k26p07: 26.11.2026, 15:07); each wheel is built from what
-is committed in its checkout (--spine, --thalamus), its release stamped with the build
-(2.0.0rc1+26k26p07).
+Thalamus, the versions of their dependencies each has locked (spine-constraints.txt,
+thalamus-constraints.txt), install.sh (macOS) with drthimble.icns (the icon of its app bundle),
+install.ps1 plus install.cmd (Windows) with drthimble.ico (the icon of its Start menu entry) and
+README.txt. The build is the local time of the run (26k26p07: 26.11.2026, 15:07); each wheel is
+built from what is committed in its checkout (--spine, --thalamus), its release stamped with the
+build (2.0.0rc1+26k26p07), and its constraints are exported from the uv.lock committed with it.
 
     python3 build_zip.py --spine PATH --thalamus PATH [--out-dir DIR]
 
-Standard library only; the checkouts are exported with git, the wheels built with uv (uv build);
-both must be on PATH.
+Standard library only; the checkouts are exported with git, the wheels built, the locks checked
+and exported and the exports asked for their connection keys with uv (uv build, uv lock --check,
+uv export, uv sync and uv run); both must be on PATH.
 """
 # Runs under macOS's /usr/bin/python3 (3.9) as well: the PEP 604 annotations stay unevaluated,
 # and pyproject.toml is read with patterns, not tomllib (3.11+).
 from __future__ import annotations
 
 import argparse
+import configparser
 import io
+import json
 import os
 import re
 import subprocess
@@ -28,11 +32,18 @@ import tempfile
 import time
 import zipfile
 from datetime import datetime
+from email.parser import HeaderParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+# What main() says when running uv raises FileNotFoundError (there is no uv on PATH).
+_UV_MISSING = ("build_zip.py: uv is missing; install it (https://docs.astral.sh/uv/) and run "
+               "this again")
 INSTALLER = ROOT / "installer"
 
+# The extras each part is installed with (install.sh and install.ps1 install spine[app]); its
+# constraints cover the dependencies of exactly these.
+_EXTRAS = {"spine": ["app"], "thalamus": []}
 _SPINE_WHEEL = re.compile(r"^spine-([^-]+)-py3-none-any\.whl$")
 _THALAMUS_WHEEL = re.compile(r"^thalamus-([^-]+)-py3-none-any\.whl$")
 # The [project] table of a pyproject.toml (up to the next table). Its entries are matched with
@@ -60,6 +71,33 @@ _SCRIPTS = [
 ]
 # Binary files, copied as they are.
 _BINARIES = ["drthimble.icns", "drthimble.ico"]
+# What each wheel must declare, by kind: install.sh and install.ps1 run the commands spine,
+# spine-app (a gui script, see the README's contract) and thalamus and install spine[app].
+_WHEEL_NEEDS = {
+    "spine": {"console script": ["spine"], "gui script": ["spine-app"], "extra": ["app"]},
+    "thalamus": {"console script": ["thalamus"], "gui script": [], "extra": []},
+}
+# The static files both apps serve (one look), byte for byte the same in both, and the folder
+# each checkout keeps them in.
+_SHARED_STATIC = ["base.css", "htmx.min.js"]
+_STATIC_DIRS = {"spine": "spine_app/web/static", "thalamus": "src/thalamus/interfaces/web/static"}
+# How each part is asked for the keys it takes: (folder of its packages in the checkout, code
+# that prints them as JSON, {block: sorted keys}). Both read the connection blocks [wikis.*] and
+# [hindsight.*] of one file; Thalamus also reads hindsight and bank from Spine's Hindsight sinks
+# (its --include of spine.toml).
+_KEY_PROBES = {
+    "spine": (".", "from spine.config import (HINDSIGHT_CONNECTION_KEYS, SINK_PROVIDER_KEYS,\n"
+                   "                          WIKI_CONNECTION_KEYS)\n"
+                   "keys = {'wikis': WIKI_CONNECTION_KEYS,\n"
+                   "        'hindsight': HINDSIGHT_CONNECTION_KEYS,\n"
+                   "        'hindsight sinks': SINK_PROVIDER_KEYS['hindsight']}\n"),
+    "thalamus": ("src", "from thalamus.core.connections import (HindsightConnection,\n"
+                        "                                     WikiConnection)\n"
+                        "keys = {'wikis': WikiConnection.model_fields,\n"
+                        "        'hindsight': HindsightConnection.model_fields}\n"),
+}
+_CONNECTION_BLOCKS = ["wikis", "hindsight"]
+_SINK_KEYS_THALAMUS_READS = ["hindsight", "bank"]
 
 
 def build_number(when: datetime) -> str:
@@ -113,14 +151,12 @@ def has_uncommitted_changes(checkout: Path) -> bool:
     return _git(checkout, "status", "--porcelain", "--untracked-files=no").strip() != b""
 
 
-def stamp_version(pyproject: Path, build: str) -> str:
-    """Turns version = "<release>" in the [project] table of pyproject into
-    "<release>+<build>" (a local version of PEP 440, in the same quotes), writes the file and
-    returns the new version. Raises OSError when the file cannot be read or written, ValueError
-    (and leaves it as it was) when its [project] has no version (or one with a quote or space in
-    it) or the release already has a local version (a +); its message names no file, the caller
-    knows which checkout the file was exported from."""
-    text = pyproject.read_text(encoding="utf-8")
+def stamp_version(text: str, build: str) -> str:
+    """The text of a pyproject.toml with version = "<release>" in its [project] table turned
+    into "<release>+<build>" (a local version of PEP 440, in the same quotes). Raises
+    ValueError when its [project] has no version (or one with a quote or space in it) or the
+    release already has a local version (a +); its message names no file, the caller knows
+    which checkout the text was exported from."""
     table = _PROJECT_TABLE.search(text)
     match = None if table is None else _VERSION.search(table.group(1))
     if match is None:
@@ -131,8 +167,80 @@ def stamp_version(pyproject: Path, build: str) -> str:
                          "must have none, the build is added to it")
     stamped = f"{release}+{build}"
     start = table.start(1) + match.start(2)
-    pyproject.write_text(text[:start] + stamped + text[start + len(release):], encoding="utf-8")
-    return stamped
+    return text[:start] + stamped + text[start + len(release):]
+
+
+def check_lock(project: Path) -> None:
+    """Checks with `uv lock --check` in project that its uv.lock is up to date with its
+    pyproject.toml. Raises FileNotFoundError when there is no uv, subprocess.CalledProcessError
+    when the lock is stale (or missing; uv's own output, which names the cause, goes to the
+    terminal)."""
+    subprocess.run(["uv", "lock", "--check"], cwd=project, check=True)
+
+
+def export_constraints(project: Path, extras: list[str]) -> bytes:
+    """The versions in project's uv.lock as a requirements file for `uv tool install -c`: every
+    package the project needs with extras, at the version locked, with its environment markers.
+    Not the project itself (its wheel is installed, not the locked version of it), no dependency
+    group (pytest and the like) and no hashes. Does not lock again (--frozen): check_lock has
+    checked the lock. Raises FileNotFoundError when there is no uv,
+    subprocess.CalledProcessError when the export fails (uv's own output goes to the terminal)."""
+    extra_args = [arg for extra in extras for arg in ("--extra", extra)]
+    done = subprocess.run(["uv", "export", "--frozen", "--no-hashes", "--no-emit-project",
+                           "--no-default-groups", *extra_args],
+                          cwd=project, check=True, stdout=subprocess.PIPE)
+    return done.stdout
+
+
+def connection_keys(project: Path, name: str, venv: Path) -> dict[str, list[str]]:
+    """The keys the part name (spine or thalamus) takes in its blocks, as _KEY_PROBES asks them
+    of the export project: {block: sorted keys}. Installs the dependencies its uv.lock holds
+    (Thalamus' models need pydantic), without dev and without the project itself, into an
+    environment at venv (`uv sync --frozen --no-dev --no-install-project`, with
+    UV_PROJECT_ENVIRONMENT: nothing is written into project, nothing installed anywhere else),
+    then runs the probe there (`uv run --frozen --no-sync python -I -B`); it imports the part
+    from the export's own folder, put first on sys.path, so the answer is that of what gets
+    built. Raises FileNotFoundError when there is no uv, subprocess.CalledProcessError when a
+    step fails (its cmd names the step, uv sync or uv run; uv's and Python's output, which names
+    the cause, goes to the terminal) and ValueError when the probe prints no such answer."""
+    folder, probe = _KEY_PROBES[name]
+    code = ("import json, sys\nsys.path.insert(0, sys.argv[1])\n" + probe +
+            "print(json.dumps({block: sorted(found) for block, found in keys.items()}))\n")
+    env = dict(os.environ, UV_PROJECT_ENVIRONMENT=str(venv))
+    # --quiet: not the list of every package installed; uv's errors still show.
+    subprocess.run(["uv", "sync", "--frozen", "--quiet", "--no-dev", "--no-install-project"],
+                   cwd=project, check=True, env=env)
+    # -B: no __pycache__ of the imports in the export, which is built next.
+    done = subprocess.run(["uv", "run", "--frozen", "--no-sync", "python", "-I", "-B", "-c",
+                           code, str(project / folder)],
+                          cwd=project, check=True, stdout=subprocess.PIPE, env=env)
+    try:
+        return json.loads(done.stdout)
+    except ValueError:
+        raise ValueError(f"printed no keys but {done.stdout[:200]!r}") from None
+
+
+def check_connection_keys(spine: dict[str, list[str]], thalamus: dict[str, list[str]]) -> None:
+    """Checks the keys of connection_keys of both parts: each block of _CONNECTION_BLOCKS takes
+    the same keys in Spine and Thalamus, and Spine's Hindsight sinks still take
+    _SINK_KEYS_THALAMUS_READS. Raises ValueError, in one line listing the keys only one side
+    has (and the sink keys Spine no longer takes), otherwise."""
+    problems = []
+    for block in _CONNECTION_BLOCKS:
+        spine_keys, thalamus_keys = set(spine[block]), set(thalamus[block])
+        if spine_keys != thalamus_keys:
+            sides = [f"only {title} takes {', '.join(sorted(keys))}"
+                     for title, keys in (("Spine", spine_keys - thalamus_keys),
+                                         ("Thalamus", thalamus_keys - spine_keys)) if keys]
+            problems.append(f"[{block}.*]: {'; '.join(sides)}")
+    gone = [key for key in _SINK_KEYS_THALAMUS_READS if key not in spine["hindsight sinks"]]
+    if gone:
+        problems.append(f"Spine's Hindsight sinks no longer take {', '.join(gone)}, which "
+                        "Thalamus reads from Spine's [sinks.*]")
+    if problems:
+        raise ValueError("Spine and Thalamus no longer read the same blocks "
+                         f"({' | '.join(problems)}); change the side that is behind and "
+                         "commit it")
 
 
 def build_wheel(out_dir: Path, project: Path) -> Path:
@@ -147,6 +255,72 @@ def build_wheel(out_dir: Path, project: Path) -> Path:
     if len(wheels) != 1:
         raise RuntimeError(f"found {len(wheels)} wheels in {out_dir}, expected exactly one")
     return wheels[0]
+
+
+def check_shared_static(spine: Path, thalamus: Path) -> None:
+    """Checks that the exports spine and thalamus hold each file of _SHARED_STATIC, byte for byte
+    the same, in their static folders (_STATIC_DIRS). Raises ValueError, in one line naming the
+    file, when one is missing on a side or the two differ."""
+    for name in _SHARED_STATIC:
+        sides = {}
+        for title, export, folder in (("Spine", spine, _STATIC_DIRS["spine"]),
+                                      ("Thalamus", thalamus, _STATIC_DIRS["thalamus"])):
+            try:
+                data = (export / folder / name).read_bytes()
+            except FileNotFoundError:
+                data = None
+            sides[title] = (f"{folder}/{name}", data)
+        (spine_path, spine_data), (thalamus_path, thalamus_data) = sides.values()
+        where = f"Spine's {spine_path}, Thalamus' {thalamus_path}"
+        if spine_data is None and thalamus_data is None:
+            raise ValueError(f"static/{name} is missing in both Spine and Thalamus ({where}); "
+                             "both apps serve it")
+        if spine_data is None or thalamus_data is None:
+            missing, there = ("Spine", "Thalamus") if spine_data is None else ("Thalamus",
+                                                                               "Spine")
+            raise ValueError(f"static/{name} is missing in {missing} ({where}); copy it from "
+                             f"{there} and commit it: both apps serve the same file")
+        if spine_data != thalamus_data:
+            raise ValueError(f"static/{name} differs between Spine and Thalamus ({where}); copy "
+                             "it from the newer side to the other and commit it: both apps "
+                             "serve the same file")
+
+
+def wheel_lacks(wheel: Path, name: str) -> list[str]:
+    """What the wheel of the part name (spine or thalamus) lacks of _WHEEL_NEEDS[name], read
+    from the entry_points.txt and METADATA of its .dist-info, e.g. ["the gui script spine-app",
+    "the extra app"]; empty when it lacks nothing. Raises ValueError, in one line, when wheel
+    is no zip, has not exactly one .dist-info/METADATA or an entry_points.txt that cannot be
+    read."""
+    try:
+        with zipfile.ZipFile(wheel) as z:
+            metadata = [n for n in z.namelist()
+                        if re.fullmatch(r"[^/]+\.dist-info/METADATA", n)]
+            if len(metadata) != 1:
+                raise ValueError(f"{wheel.name} holds {len(metadata)} .dist-info/METADATA, "
+                                 "expected exactly one")
+            headers = HeaderParser().parsestr(z.read(metadata[0]).decode("utf-8"))
+            entry_points = metadata[0][:-len("METADATA")] + "entry_points.txt"
+            text = (z.read(entry_points).decode("utf-8") if entry_points in z.namelist()
+                    else "")
+    except zipfile.BadZipFile:
+        raise ValueError(f"{wheel.name} is no wheel (not a zip)") from None
+    # The entry points are an INI file: [console_scripts], [gui_scripts], name = module:object.
+    groups = configparser.ConfigParser(delimiters=("=",), interpolation=None)
+    groups.optionxform = str  # names as they are, not lower-cased
+    try:
+        groups.read_string(text)
+    except configparser.Error as exc:
+        reason = str(exc).splitlines()[0]
+        raise ValueError(f"{wheel.name}: its entry_points.txt cannot be read ({reason})") from None
+
+    def group(section: str) -> set[str]:
+        return set(groups[section]) if groups.has_section(section) else set()
+
+    found = {"console script": group("console_scripts"), "gui script": group("gui_scripts"),
+             "extra": set(headers.get_all("Provides-Extra") or [])}
+    return [f"the {kind} {item}" for kind, items in _WHEEL_NEEDS[name].items()
+            for item in items if item not in found[kind]]
 
 
 def _zip_info(name: str, mode: int) -> zipfile.ZipInfo:
@@ -219,15 +393,17 @@ def _fill(data: bytes, values: dict[str, str]) -> bytes:
     return data
 
 
-def assemble(build: str, spine_wheel: Path, thalamus_wheel: Path, dest_dir: Path) -> Path:
+def assemble(build: str, spine_wheel: Path, thalamus_wheel: Path, spine_constraints: Path,
+             thalamus_constraints: Path, dest_dir: Path) -> Path:
     """Writes dest_dir/DrThimble-<build>.zip (dest_dir is created when missing) and returns its
-    path. The zip holds the folder DrThimble-<build>/ with both wheels, the three install
-    scripts and README.txt (in all four `{build}` replaced by build, `{spine_version}` and
-    `{thalamus_version}` by the releases in the wheels' names, without their +<build>) and the
-    icons, all from INSTALLER. An existing zip of that name is replaced; an interrupted run
-    leaves it as it was. Raises ValueError, before anything is written, when a name is not that
-    of a pure-Python wheel of its project (spine-<version>-py3-none-any.whl,
-    thalamus-<version>-py3-none-any.whl)."""
+    path. The zip holds the folder DrThimble-<build>/ with both wheels, their constraints (as
+    spine-constraints.txt and thalamus-constraints.txt, with LF, which the install scripts pass
+    to uv tool install -c), the three install scripts and README.txt (in all four `{build}`
+    replaced by build, `{spine_version}` and `{thalamus_version}` by the releases in the
+    wheels' names, without their +<build>) and the icons, all from INSTALLER. An existing zip
+    of that name is replaced; an interrupted run leaves it as it was. Raises ValueError, before
+    anything is written, when a name is not that of a pure-Python wheel of its project
+    (spine-<version>-py3-none-any.whl, thalamus-<version>-py3-none-any.whl)."""
     spine_match = _SPINE_WHEEL.match(spine_wheel.name)
     if spine_match is None:
         raise ValueError(f"not a spine wheel: {spine_wheel.name} "
@@ -250,6 +426,10 @@ def assemble(build: str, spine_wheel: Path, thalamus_wheel: Path, dest_dir: Path
             z.writestr(directory, b"")
             for w in (spine_wheel, thalamus_wheel):
                 z.writestr(_zip_info(folder + w.name, 0o100644), w.read_bytes())
+            for name, constraints in (("spine-constraints.txt", spine_constraints),
+                                      ("thalamus-constraints.txt", thalamus_constraints)):
+                z.writestr(_zip_info(folder + name, 0o100644),
+                           _with_line_ending(constraints.read_bytes(), b"\n"))
             for name, ending, mode in _SCRIPTS:
                 data = _fill((INSTALLER / name).read_bytes(), values)
                 z.writestr(_zip_info(folder + name, 0o100000 | mode),
@@ -264,15 +444,21 @@ def assemble(build: str, spine_wheel: Path, thalamus_wheel: Path, dest_dir: Path
 
 def main(argv: list[str] | None = None) -> int:
     """Checks the checkouts given with --spine and --thalamus (both required: the zip installs
-    both), the Python pin and that neither checkout has uncommitted changes; then exports what
-    is committed in each into a temporary folder, stamps its release with the build of this run
-    (local time), builds its wheel there and assembles the zip in --out-dir (default dist/ next
-    to this script, created when missing); prints the zip's path. When a path is no checkout of
-    its project, a requires-python floor is not the installers' pin, the installers disagree, a
-    checkout has uncommitted changes or is no git checkout, a release has no version or already
-    a local one, git or uv is missing, a build fails or a wheel is not a pure-Python one of its
-    project, it says so in one line on stderr and returns 2; the out folder is then not touched,
-    and uv does not run while a check fails. The checkouts themselves are never changed."""
+    both), the Python pin and that neither checkout has uncommitted changes; then exports what is
+    committed in each into a temporary folder, checks that both exports hold the same shared static
+    files, checks that each committed uv.lock is up to date and exports its constraints from it,
+    asks each export for the keys of its connection blocks and checks that they agree, stamps each
+    release with the build of this run (local time), builds each wheel there and checks that it
+    declares what the installers run and install (wheel_lacks), and assembles the zip in --out-dir
+    (default dist/ next to this script, created when missing); prints the zip's path. When a path is
+    no checkout of its project, a requires-python floor is not the installers' pin, the installers
+    disagree, a checkout has uncommitted changes or is no git checkout, has no committed uv.lock or
+    one that is out of date, a release has no version or already a local one, a shared static file
+    is missing or differs, the connection keys do not agree, git or uv is missing, an export, a
+    question for the keys or a build fails or a wheel lacks an entry point or the extra or is not a
+    pure-Python one of its project, it says so in one line on stderr and returns 2; the out folder
+    is then not touched, the temporary folder is removed, and uv does not run while a check that
+    needs no uv fails. The checkouts themselves are never changed."""
     parser = argparse.ArgumentParser(prog="build_zip.py", description=__doc__.splitlines()[0])
     parser.add_argument("--spine", type=Path, required=True, metavar="PATH",
                         help="a checkout of Spine, whose wheel goes into the zip")
@@ -318,8 +504,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     build = build_number(datetime.now())
     with tempfile.TemporaryDirectory(prefix="drthimble-build-") as tmp:
-        # Both exported and stamped before either is built, so that uv does not run while a
-        # check (a release that already has a local version) fails.
+        # Both exported, their locks found and their releases stamped (in memory) before uv
+        # runs, so that uv does not run while such a check fails.
         exports = []
         for title, name, given, path in checkouts:
             export = Path(tmp) / name / "src"
@@ -329,22 +515,87 @@ def main(argv: list[str] | None = None) -> int:
             except RuntimeError as exc:
                 print(f"build_zip.py: {exc}", file=sys.stderr)
                 return 2
+            # The installs get exactly the versions the lock holds, as the container of Thalamus
+            # does with uv sync --locked; a lock that is only in the checkout (ignored or not
+            # yet committed) is not in the export either.
+            if not (export / "uv.lock").is_file():
+                print(f"build_zip.py: {given} has no committed uv.lock; run uv lock there and "
+                      "commit uv.lock: the installs get the versions it locks", file=sys.stderr)
+                return 2
             try:
-                stamp_version(export / "pyproject.toml", build)
+                stamped = stamp_version(
+                    (export / "pyproject.toml").read_text(encoding="utf-8"), build)
             except (OSError, ValueError) as exc:
                 print(f"build_zip.py: the pyproject.toml of {title} in {given}: {exc}",
                       file=sys.stderr)
                 return 2
-            exports.append((title, given, export))
-        wheels = []
-        for title, given, export in exports:
+            exports.append((title, name, given, export, stamped))
+        # Both apps serve the same base.css and htmx; a change on one side only would give the
+        # two apps of one zip different looks (or a different htmx).
+        try:
+            check_shared_static(exports[0][3], exports[1][3])
+        except ValueError as exc:
+            print(f"build_zip.py: {exc}", file=sys.stderr)
+            return 2
+        wheels, constraints = [], []
+        # Both locks checked and exported before the releases are stamped (uv lock --check takes
+        # the stamped version for a change of the project) and before either wheel is built.
+        for title, name, given, export, _ in exports:
+            try:
+                check_lock(export)
+            except FileNotFoundError:
+                print(_UV_MISSING, file=sys.stderr)
+                return 2
+            except subprocess.CalledProcessError as exc:
+                print(f"build_zip.py: the uv.lock of {title} in {given} is out of date with its "
+                      f"pyproject.toml (uv lock --check: rc {exc.returncode}, its output is "
+                      "above); run uv lock there and commit uv.lock", file=sys.stderr)
+                return 2
+            try:
+                data = export_constraints(export, _EXTRAS[name])
+            except FileNotFoundError:
+                print(_UV_MISSING, file=sys.stderr)
+                return 2
+            except subprocess.CalledProcessError as exc:
+                print(f"build_zip.py: uv export of {title} (exported from {given}) failed "
+                      f"(rc {exc.returncode}); its output is above", file=sys.stderr)
+                return 2
+            constraints.append(export.parent / f"{name}-constraints.txt")
+            constraints[-1].write_bytes(data)
+        # What each part takes in the blocks both read, asked of the export (not built yet):
+        # a key one side gained or dropped would be refused, or ignored, by the other.
+        keys = {}
+        for title, name, given, export, _ in exports:
+            try:
+                keys[name] = connection_keys(export, name, export.parent / "venv")
+            except FileNotFoundError:
+                print(_UV_MISSING, file=sys.stderr)
+                return 2
+            except subprocess.CalledProcessError as exc:
+                step = f"uv {exc.cmd[1]}"  # uv sync or uv run
+                hint = ("; uv sync installs the locked dependencies: it needs the network or a "
+                        "warm uv cache" if exc.cmd[1] == "sync" else "")
+                print(f"build_zip.py: asking {title} (exported from {given}) for the keys it "
+                      f"takes failed ({step}: rc {exc.returncode}, its output is above){hint}",
+                      file=sys.stderr)
+                return 2
+            except ValueError as exc:
+                print(f"build_zip.py: asking {title} (exported from {given}) for the keys it "
+                      f"takes: it {exc}", file=sys.stderr)
+                return 2
+        try:
+            check_connection_keys(keys["spine"], keys["thalamus"])
+        except ValueError as exc:
+            print(f"build_zip.py: {exc}", file=sys.stderr)
+            return 2
+        for title, name, given, export, stamped in exports:
+            (export / "pyproject.toml").write_text(stamped, encoding="utf-8")
             out = export.parent / "dist"
             out.mkdir()
             try:
                 wheels.append(build_wheel(out, export))
             except FileNotFoundError:
-                print("build_zip.py: uv is missing; install it (https://docs.astral.sh/uv/) "
-                      "and run this again", file=sys.stderr)
+                print(_UV_MISSING, file=sys.stderr)
                 return 2
             except subprocess.CalledProcessError as exc:
                 print(f"build_zip.py: uv build of {title} (exported from {given}) failed "
@@ -353,8 +604,22 @@ def main(argv: list[str] | None = None) -> int:
             except RuntimeError as exc:
                 print(f"build_zip.py: {exc}", file=sys.stderr)
                 return 2
+            # What the installers run and install, checked in the wheel itself (as built from
+            # the pyproject.toml), before the next one is built.
+            try:
+                lacks = wheel_lacks(wheels[-1], name)
+            except ValueError as exc:
+                print(f"build_zip.py: the wheel of {title}: {exc}", file=sys.stderr)
+                return 2
+            if lacks:
+                print(f"build_zip.py: the wheel of {title} ({wheels[-1].name}, exported from "
+                      f"{given}) lacks {', '.join(lacks)}; the installers need them: declare "
+                      "them in its pyproject.toml ([project.scripts], [project.gui-scripts], "
+                      "[project.optional-dependencies])", file=sys.stderr)
+                return 2
         try:
-            print(assemble(build, wheels[0], wheels[1], args.out_dir))
+            print(assemble(build, wheels[0], wheels[1], constraints[0], constraints[1],
+                           args.out_dir))
         except ValueError as exc:
             print(f"build_zip.py: {exc}", file=sys.stderr)
             return 2

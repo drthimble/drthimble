@@ -1,7 +1,10 @@
 """build_zip.py: assemble() against small fake wheels, main() against small git repositories
-(the checkouts) and a missing uv, a stub uv (a sh script that writes fake wheels) or a fake
-build_wheel, so no test runs the real build."""
+(the checkouts) and a missing uv, a stub uv (a sh script that writes fake wheels and constraints)
+or a fake build_wheel, so no test runs the real build. check_lock and export_constraints also
+run once against the real uv, on a project without dependencies (offline)."""
 import importlib.util
+import io
+import json
 import os
 import re
 import shutil
@@ -30,8 +33,15 @@ WHEEL = f"spine-{SPINE_RELEASE}+{BUILD}-py3-none-any.whl"
 THALAMUS_WHEEL = f"thalamus-{THALAMUS_RELEASE}+{BUILD}-py3-none-any.whl"
 TEXTS = ["install.sh", "install.ps1", "install.cmd", "README.txt"]
 ICONS = ["drthimble.icns", "drthimble.ico"]
-FILES = {WHEEL, THALAMUS_WHEEL, *TEXTS, *ICONS}
+CONSTRAINTS = ["spine-constraints.txt", "thalamus-constraints.txt"]
+FILES = {WHEEL, THALAMUS_WHEEL, *CONSTRAINTS, *TEXTS, *ICONS}
 PLACEHOLDERS = ["{build}", "{version}", "{spine_version}", "{thalamus_version}"]
+# What both parts answer when asked for their keys (connection_keys): the same connection keys,
+# and Spine's Hindsight sinks take hindsight and bank.
+KEYS = {"wikis": ["branch", "forge", "web_url"], "hindsight": ["token_env", "url"],
+        "hindsight sinks": ["bank", "hindsight", "timeout"]}
+# The shared static files of both fake checkouts.
+STATIC = {"base.css": b":root { --ink: #222; }\n", "htmx.min.js": b"var htmx = {};\n"}
 posix_only = pytest.mark.skipif(os.name == "nt", reason="the stub uv is a sh script")
 
 
@@ -41,11 +51,30 @@ def _fake_wheel(folder: Path, name: str = WHEEL) -> Path:
     return wheel
 
 
+def _fake_constraints(folder: Path) -> tuple[Path, Path]:
+    """Two constraints files in folder (named unlike the ones in the zip), Spine's with CRLF."""
+    spine = folder / "s.txt"
+    spine.write_bytes(b"flask==3.1.2\r\npywin32==312 ; sys_platform == 'win32'\r\n")
+    thalamus = folder / "t.txt"
+    thalamus.write_bytes(b"fastmcp==4.0.11\n")
+    return spine, thalamus
+
+
+def _assemble_into(tmp_path: Path, out: Path, spine: str = WHEEL,
+                   thalamus: str = THALAMUS_WHEEL) -> Path:
+    """assemble() of fake wheels named spine and thalamus (in folders of their own, so that the
+    names may be equal) and _fake_constraints into out."""
+    for folder in ("w1", "w2", "c"):
+        (tmp_path / folder).mkdir(exist_ok=True)
+    return build_zip.assemble(BUILD, _fake_wheel(tmp_path / "w1", spine),
+                              _fake_wheel(tmp_path / "w2", thalamus),
+                              *_fake_constraints(tmp_path / "c"), out)
+
+
 def _assemble(tmp_path: Path, thalamus: str = THALAMUS_WHEEL) -> zipfile.ZipFile:
     out = tmp_path / "out"
     out.mkdir()
-    path = build_zip.assemble(BUILD, _fake_wheel(tmp_path), _fake_wheel(tmp_path, thalamus),
-                              out)
+    path = _assemble_into(tmp_path, out, thalamus=thalamus)
     assert path == out / ZIP
     return zipfile.ZipFile(path)
 
@@ -71,10 +100,11 @@ def _commit_all(folder: Path) -> None:
 
 
 def _checkout(folder: Path, name: str, requires: str | None = ">=3.14",
-              release: str | None = None, git: bool = True) -> Path:
+              release: str | None = None, git: bool = True, lock: bool = True) -> Path:
     """A git repository with one commit of the pyproject.toml of a checkout of the project name,
     with version = release (Spine's or Thalamus's release by default) and requires-python =
-    requires (none when None), plus a tracked README.md; with git=False only the folder."""
+    requires (none when None), plus a tracked README.md, the shared static files (STATIC, in the
+    folder of that project) and (with lock) a fake uv.lock; with git=False only the folder."""
     folder.mkdir()
     if release is None:
         release = SPINE_RELEASE if name == "spine" else THALAMUS_RELEASE
@@ -83,6 +113,12 @@ def _checkout(folder: Path, name: str, requires: str | None = ">=3.14",
         f'[project]\nname = "{name}"\nversion = "{release}"\n{line}\n'
         f'[project.scripts]\n{name} = "{name}.cli:main"\n', encoding="utf-8")
     (folder / "README.md").write_text(f"# {name}\n", encoding="utf-8")
+    static = folder / build_zip._STATIC_DIRS[name]
+    static.mkdir(parents=True)
+    for file, data in STATIC.items():
+        (static / file).write_bytes(data)
+    if lock:
+        (folder / "uv.lock").write_text(f"# the lock of {name}\n", encoding="utf-8")
     if git:
         _commit_all(folder)
     return folder
@@ -110,6 +146,27 @@ def fixed_now(monkeypatch, tmp_path):
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
 
 
+@pytest.fixture
+def build_temp(monkeypatch, tmp_path):
+    """The folder main() makes its temporary folder in (tempfile's), so that a test can see
+    that nothing is left behind there."""
+    folder = tmp_path / "temp"
+    folder.mkdir()
+    monkeypatch.setattr(build_zip.tempfile, "tempdir", str(folder))
+    return folder
+
+
+def _commit_change(checkout: Path, relative: str, data: bytes | None) -> None:
+    """Writes data to checkout/relative (deletes it when None) and commits that."""
+    path = checkout / relative
+    if data is None:
+        path.unlink()
+    else:
+        path.write_bytes(data)
+    _git(checkout, "add", "-A")
+    _git(checkout, "commit", "-q", "-m", f"change {relative}")
+
+
 def _git_only(folder: Path) -> Path:
     """folder, holding nothing but a link to the real git: a PATH entry for git without uv."""
     folder.mkdir()
@@ -117,24 +174,79 @@ def _git_only(folder: Path) -> Path:
     return folder
 
 
-def _fake_build_wheel(built: list):
-    """A stand-in for build_wheel: writes <name>-<version>-py3-none-any.whl with the name and
-    version of the pyproject.toml in the folder it builds (and appends (folder, the text of its
-    pyproject.toml) to built)."""
+# What a wheel of each project declares (console scripts, gui scripts, extras), as the real
+# pyproject.toml files do.
+_DECLARED = {"spine": ({"spine": "spine.cli:main"}, {"spine-app": "spine_app.launcher:main"},
+                       ["app"]),
+             "thalamus": ({"thalamus": "thalamus.cli:main"}, {}, [])}
+
+
+def _wheel_bytes(name: str, version: str, console: dict | None = None, gui: dict | None = None,
+                 extras: list | None = None) -> bytes:
+    """A small wheel of the project name at version, its .dist-info with the console scripts,
+    gui scripts and extras given (by default those of _DECLARED); the same bytes every time."""
+    declared = _DECLARED[name]
+    console = declared[0] if console is None else console
+    gui = declared[1] if gui is None else gui
+    extras = declared[2] if extras is None else extras
+    entry_points = "".join(f"[{group}]\n" + "".join(f"{k} = {v}\n" for k, v in items.items())
+                           for group, items in (("console_scripts", console),
+                                                ("gui_scripts", gui)) if items)
+    dist_info = f"{name}-{version}.dist-info/"
+    files = {f"{name}/__init__.py": "",
+             dist_info + "METADATA": (f"Metadata-Version: 2.4\nName: {name}\nVersion: {version}\n"
+                                      + "".join(f"Provides-Extra: {e}\n" for e in extras)),
+             dist_info + "WHEEL": "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
+    if entry_points:
+        files[dist_info + "entry_points.txt"] = entry_points
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w") as z:
+        for path, text in files.items():
+            z.writestr(zipfile.ZipInfo(path, date_time=(2026, 11, 26, 15, 7, 0)), text)
+    return data.getvalue()
+
+
+def _fake_build_wheel(built: list, **declared: dict):
+    """A stand-in for build_wheel: writes <name>-<version>-py3-none-any.whl (_wheel_bytes) with
+    the name and version of the pyproject.toml in the folder it builds (and appends (folder, the
+    text of its pyproject.toml) to built); declared[name], when given, holds the console, gui
+    and extras arguments of _wheel_bytes for that project."""
     def build_wheel(out_dir: Path, project: Path) -> Path:
         text = (project / "pyproject.toml").read_text(encoding="utf-8")
         built.append((project, text))
         name = re.search(r'^name = "(.*)"$', text, re.MULTILINE).group(1)
         version = re.search(r'^version = "(.*)"$', text, re.MULTILINE).group(1)
         wheel = out_dir / f"{name}-{version}-py3-none-any.whl"
-        wheel.write_bytes(f"wheel of {name}".encode())
+        wheel.write_bytes(_wheel_bytes(name, version, **declared.get(name, {})))
         return wheel
     return build_wheel
 
 
+def _fake_uv_steps(monkeypatch) -> list:
+    """Stand-ins for check_lock (passes), export_constraints (b"constraints of <name>", <name>
+    from the pyproject.toml of the project) and connection_keys (KEYS); returns the list of
+    (step, project, its pyproject.toml's text then) the first two append to."""
+    steps = []
+    monkeypatch.setattr(build_zip, "connection_keys", lambda project, name, venv: KEYS)
+
+    def check_lock(project: Path) -> None:
+        steps.append(("check", project, (project / "pyproject.toml").read_text(encoding="utf-8")))
+
+    def export_constraints(project: Path, extras: list[str]) -> bytes:
+        text = (project / "pyproject.toml").read_text(encoding="utf-8")
+        steps.append(("export", project, text))
+        name = re.search(r'^name = "(.*)"$', text, re.MULTILINE).group(1)
+        return f"constraints of {name}\n".encode()
+
+    monkeypatch.setattr(build_zip, "check_lock", check_lock)
+    monkeypatch.setattr(build_zip, "export_constraints", export_constraints)
+    return steps
+
+
 @pytest.fixture
 def uv_calls(monkeypatch):
-    """Records every uv run of build_zip (the builds) instead of running it; git runs."""
+    """Records every uv run of build_zip (lock checks, exports, builds) instead of running it;
+    git runs."""
     calls = []
     real_run = subprocess.run
 
@@ -153,8 +265,13 @@ def test_zip_holds_the_wheels_the_scripts_and_the_icons(tmp_path):
         names = z.namelist()
         assert names[0] == f"{FOLDER}/"
         assert sorted(names[1:]) == sorted(f"{FOLDER}/{f}" for f in FILES)
-        assert z.read(f"{FOLDER}/{WHEEL}") == (tmp_path / WHEEL).read_bytes()
-        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == (tmp_path / THALAMUS_WHEEL).read_bytes()
+        assert z.read(f"{FOLDER}/{WHEEL}") == (tmp_path / "w1" / WHEEL).read_bytes()
+        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == (
+            tmp_path / "w2" / THALAMUS_WHEEL).read_bytes()
+        # The constraints under the names the installers look for, with LF.
+        assert z.read(f"{FOLDER}/spine-constraints.txt") == (
+            b"flask==3.1.2\npywin32==312 ; sys_platform == 'win32'\n")
+        assert z.read(f"{FOLDER}/thalamus-constraints.txt") == b"fastmcp==4.0.11\n"
         assert z.getinfo(f"{FOLDER}/install.ps1").compress_type == zipfile.ZIP_DEFLATED
         # The bundle's icons, byte for byte.
         for name in ICONS:
@@ -166,8 +283,7 @@ def test_an_existing_zip_is_replaced(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
     (out / ZIP).write_bytes(b"stale")
-    path = build_zip.assemble(BUILD, _fake_wheel(tmp_path),
-                              _fake_wheel(tmp_path, THALAMUS_WHEEL), out)
+    path = _assemble_into(tmp_path, out)
     with zipfile.ZipFile(path) as z:
         assert z.testzip() is None
     assert sorted(p.name for p in out.iterdir()) == [ZIP]
@@ -190,7 +306,7 @@ def test_line_endings_and_modes(tmp_path):
             assert b"\r" not in read(name)
         assert mode("install.sh") == 0o755
         assert mode("README.txt") == 0o644
-        for name in (WHEEL, THALAMUS_WHEEL, *ICONS):
+        for name in (WHEEL, THALAMUS_WHEEL, *CONSTRAINTS, *ICONS):
             assert mode(name) == 0o644
         # The scripts are the repo's, only their placeholders and line endings changed.
         repo = (build_zip.INSTALLER / "install.sh").read_bytes()
@@ -248,8 +364,7 @@ def test_install_scripts_get_the_build(tmp_path):
 def test_wheel_name_must_match(tmp_path, name):
     out = tmp_path / "out"
     with pytest.raises(ValueError, match="spine wheel"):
-        build_zip.assemble(BUILD, _fake_wheel(tmp_path, name),
-                           _fake_wheel(tmp_path, THALAMUS_WHEEL), out)
+        _assemble_into(tmp_path, out, spine=name)
     # Nothing written, not even the folder.
     assert not out.exists()
 
@@ -258,17 +373,14 @@ def test_wheel_name_must_match(tmp_path, name):
                                   "knowledge_proxy-1.0-py3-none-any.whl"])
 def test_thalamus_wheel_name_must_match(tmp_path, name):
     out = tmp_path / "out"
-    (tmp_path / "t").mkdir()
     with pytest.raises(ValueError, match="thalamus wheel"):
-        build_zip.assemble(BUILD, _fake_wheel(tmp_path), _fake_wheel(tmp_path / "t", name),
-                           out)
+        _assemble_into(tmp_path, out, thalamus=name)
     assert not out.exists()
 
 
 def test_assemble_creates_the_out_folder(tmp_path):
     out = tmp_path / "a" / "b"
-    path = build_zip.assemble(BUILD, _fake_wheel(tmp_path),
-                              _fake_wheel(tmp_path, THALAMUS_WHEEL), out)
+    path = _assemble_into(tmp_path, out)
     assert path == out / ZIP
 
 
@@ -293,7 +405,10 @@ def _stub_uv(folder: Path, body: str) -> None:
 
 @posix_only
 def test_build_reports_a_failed_build(tmp_path, monkeypatch, capsys):
-    _stub_uv(tmp_path / "stubs", "echo 'build backend failed' >&2\nexit 1\n")
+    # The lock checks and exports pass; the build fails.
+    _stub_uv(tmp_path / "stubs", 'case "$1" in lock|export|sync) exit 0 ;;\n'
+                                 f"  run) echo '{json.dumps(KEYS)}'; exit 0 ;; esac\n"
+                                 "echo 'build backend failed' >&2\nexit 1\n")
     spine, thalamus = _checkouts(tmp_path)
     monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:{_git_only(tmp_path / 'git only')}:"
                                "/usr/bin:/bin")
@@ -305,18 +420,47 @@ def test_build_reports_a_failed_build(tmp_path, monkeypatch, capsys):
     assert not (tmp_path / "out").exists()
 
 
-# The stub logs its working folder, its arguments and the version line of the pyproject.toml
-# there (one line per call) and writes an sdist and the given wheels into the folder after
-# --out-dir: $SPINE_WHEELS when that pyproject.toml names spine, $THALAMUS_WHEELS when it names
-# thalamus, else $WHEELS.
+# The stub logs its working folder, its arguments (newlines as spaces) and the version line of
+# the pyproject.toml there (one line per call), sync and run also their UV_PROJECT_ENVIRONMENT
+# (to $LOG.env). lock --check fails (rc 1) when that pyproject.toml names the project in $STALE;
+# export prints two constraint lines naming the project and its arguments; sync passes; run
+# prints $SPINE_KEYS or $THALAMUS_KEYS (by that pyproject.toml's name); build writes an sdist and
+# the given wheels into the folder after --out-dir: $SPINE_WHEELS when that pyproject.toml names
+# spine, $THALAMUS_WHEELS when it names thalamus, else $WHEELS.
 _WRITE_WHEELS = """\
-printf '%s|%s|%s\\n' "$PWD" "$*" "$(grep '^version' pyproject.toml 2>/dev/null)" >> "$LOG"
+printf '%s|%s|%s\\n' "$PWD" "$(printf '%s' "$*" | tr '\\n' ' ')" \\
+  "$(grep '^version' pyproject.toml 2>/dev/null)" >> "$LOG"
+name=$(sed -n 's/^name = "\\(.*\\)"$/\\1/p' pyproject.toml 2>/dev/null)
+case "$1" in
+  lock)
+    if [ -n "$name" ] && [ "$name" = "${STALE-}" ]; then
+      echo "error: The lockfile at uv.lock needs to be updated" >&2; exit 1
+    fi
+    exit 0 ;;
+  export)
+    printf 'pinned-%s==1.0\\n# args: %s\\n' "$name" "$*"
+    exit 0 ;;
+  sync)
+    printf '%s|%s\\n' "$1" "${UV_PROJECT_ENVIRONMENT-}" >> "$LOG.env"
+    exit 0 ;;
+  run)
+    printf '%s|%s\\n' "$1" "${UV_PROJECT_ENVIRONMENT-}" >> "$LOG.env"
+    keys=$THALAMUS_KEYS
+    if [ "$name" = spine ]; then keys=$SPINE_KEYS; fi
+    printf '%s\\n' "$keys"
+    exit 0 ;;
+  build) ;;
+  *) echo "uv stub: unexpected call: $*" >&2; exit 99 ;;
+esac
 wheels=$WHEELS
-if grep -q '^name = "spine"$' pyproject.toml 2>/dev/null; then wheels=$SPINE_WHEELS; fi
-if grep -q '^name = "thalamus"$' pyproject.toml 2>/dev/null; then wheels=$THALAMUS_WHEELS; fi
+if [ "$name" = spine ]; then wheels=$SPINE_WHEELS; fi
+if [ "$name" = thalamus ]; then wheels=$THALAMUS_WHEELS; fi
 while [ "$1" != --out-dir ]; do shift; done
 touch "$2/project-0.1.0.tar.gz"
-for name in $wheels; do printf "wheel of $name" > "$2/$name"; done
+for name in $wheels; do
+  if [ -f "${WHEEL_DIR-}/$name" ]; then cp "$WHEEL_DIR/$name" "$2/$name"
+  else printf "wheel of $name" > "$2/$name"; fi
+done
 """
 
 
@@ -330,6 +474,15 @@ def _use_stub(tmp_path: Path, monkeypatch, spine_wheels: str = WHEEL) -> Path:
     monkeypatch.setenv("WHEELS", "")
     monkeypatch.setenv("SPINE_WHEELS", spine_wheels)
     monkeypatch.setenv("THALAMUS_WHEELS", THALAMUS_WHEEL)
+    monkeypatch.setenv("SPINE_KEYS", json.dumps(KEYS))
+    monkeypatch.setenv("THALAMUS_KEYS", json.dumps(KEYS))
+    # The wheels it builds, the real kind (whatever their names say).
+    wheel_dir = tmp_path / "wheels"
+    wheel_dir.mkdir()
+    for wheel in [*spine_wheels.split(), THALAMUS_WHEEL]:
+        name, version = wheel.split("-")[:2]
+        (wheel_dir / wheel).write_bytes(_wheel_bytes(name, version))
+    monkeypatch.setenv("WHEEL_DIR", str(wheel_dir))
     return tmp_path / "uv.log"
 
 
@@ -346,6 +499,34 @@ def test_main_builds_both_checkouts(tmp_path, monkeypatch, capsys):
     assert capsys.readouterr().out == f"{out / ZIP}\n"
     assert sorted(p.name for p in out.iterdir()) == [ZIP]
     calls = [line.split("|") for line in log.read_text(encoding="utf-8").splitlines()]
+    # Both locks checked and their constraints exported, on the unstamped exports (uv lock
+    # --check would take the stamped version for a change), then both asked for their keys,
+    # before either wheel is built.
+    assert [args.split()[0] for _, args, _ in calls] == ["lock", "export", "lock", "export",
+                                                         "sync", "run", "sync", "run",
+                                                         "build", "build"]
+    for _, args, version in calls[:8]:
+        assert "+" not in version
+    assert calls[0][0] == calls[1][0] == calls[4][0] == calls[5][0] == calls[8][0]
+    assert calls[2][0] == calls[3][0] == calls[6][0] == calls[7][0] == calls[9][0]
+    assert [args for _, args, _ in calls[:4]] == [
+        "lock --check",
+        "export --frozen --no-hashes --no-emit-project --no-default-groups --extra app",
+        "lock --check",
+        "export --frozen --no-hashes --no-emit-project --no-default-groups"]
+    # The keys come from the export's own folder (Thalamus' src/), with only the locked
+    # dependencies installed, into an environment beside the export, never into it.
+    for (cwd, sync, _), (_, run, _), folder in ((calls[4], calls[5], "."),
+                                                (calls[6], calls[7], "src")):
+        assert sync == "sync --frozen --quiet --no-dev --no-install-project"
+        assert run.startswith("run --frozen --no-sync python -I -B -c ")
+        assert Path(run.split()[-1]).resolve() == Path(cwd).resolve() / folder
+    envs = [line.split("|") for line in
+            (tmp_path / "uv.log.env").read_text(encoding="utf-8").splitlines()]
+    assert [(step, Path(venv).resolve()) for step, venv in envs] == [
+        (step, Path(calls[i][0]).resolve().parent / "venv")
+        for i in (4, 6) for step in ("sync", "run")]
+    calls = calls[8:]
     # uv builds the stamped exports, never a checkout, nor this repository.
     assert sorted(version for _, _, version in calls) == sorted([
         f'version = "{SPINE_RELEASE}+{BUILD}"', f'version = "{THALAMUS_RELEASE}+{BUILD}"'])
@@ -356,8 +537,121 @@ def test_main_builds_both_checkouts(tmp_path, monkeypatch, capsys):
     for _, args, _ in calls:
         assert args.split()[:2] == ["build", "--out-dir"]
     with zipfile.ZipFile(out / ZIP) as z:
-        assert z.read(f"{FOLDER}/{WHEEL}") == f"wheel of {WHEEL}".encode()
-        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == f"wheel of {THALAMUS_WHEEL}".encode()
+        assert z.read(f"{FOLDER}/{WHEEL}") == (tmp_path / "wheels" / WHEEL).read_bytes()
+        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == (
+            tmp_path / "wheels" / THALAMUS_WHEEL).read_bytes()
+        # What uv export printed for each part, Spine's with its extra app.
+        assert z.read(f"{FOLDER}/spine-constraints.txt") == (
+            b"pinned-spine==1.0\n# args: export --frozen --no-hashes --no-emit-project "
+            b"--no-default-groups --extra app\n")
+        assert z.read(f"{FOLDER}/thalamus-constraints.txt") == (
+            b"pinned-thalamus==1.0\n# args: export --frozen --no-hashes --no-emit-project "
+            b"--no-default-groups\n")
+
+
+@posix_only
+@pytest.mark.parametrize("which", ["spine", "thalamus"])
+def test_a_stale_lock_stops_before_building(tmp_path, monkeypatch, capsys, which):
+    spine, thalamus = _checkouts(tmp_path)
+    log = _use_stub(tmp_path, monkeypatch)
+    monkeypatch.setenv("STALE", which)
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    path = {"spine": spine, "thalamus": thalamus}[which]
+    title = {"spine": "Spine", "thalamus": "Thalamus"}[which]
+    assert captured.err.splitlines()[-1] == (
+        f"build_zip.py: the uv.lock of {title} in {path} is out of date with its "
+        "pyproject.toml (uv lock --check: rc 1, its output is above); run uv lock there and "
+        "commit uv.lock")
+    assert captured.out == ""
+    assert not any(line.split("|")[1].startswith("build")
+                   for line in log.read_text(encoding="utf-8").splitlines())
+    assert not (tmp_path / "out").exists()
+
+
+@posix_only
+def test_a_failed_export_stops_before_building(tmp_path, monkeypatch, capsys):
+    spine, thalamus = _checkouts(tmp_path)
+    _stub_uv(tmp_path / "stubs", 'case "$1" in lock) exit 0 ;; export) exit 2 ;; esac\n'
+                                 'echo "uv must not build" >&2; exit 99\n')
+    monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:{_git_only(tmp_path / 'git only')}:"
+                               "/usr/bin:/bin")
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    assert captured.err == (f"build_zip.py: uv export of Spine (exported from {spine}) failed "
+                            "(rc 2); its output is above\n")
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize("which", ["spine", "thalamus"])
+def test_a_checkout_without_a_committed_lock_stops_before_uv(tmp_path, capsys, uv_calls, which):
+    spine = _checkout(tmp_path / "one", "spine", lock=which != "spine")
+    thalamus = _checkout(tmp_path / "two", "thalamus", lock=which != "thalamus")
+    path = {"spine": spine, "thalamus": thalamus}[which]
+    # A lock that is only in the checkout (Spine's .gitignore once held uv.lock) does not count:
+    # the wheel and its constraints come from what is committed.
+    (path / ".gitignore").write_text("uv.lock\n", encoding="utf-8")
+    _git(path, "add", ".gitignore")
+    _git(path, "commit", "-q", "-m", "ignore the lock")
+    (path / "uv.lock").write_text("# not committed\n", encoding="utf-8")
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    assert captured.err == (f"build_zip.py: {path} has no committed uv.lock; run uv lock there "
+                            "and commit uv.lock: the installs get the versions it locks\n")
+    assert captured.out == ""
+    assert uv_calls == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_installers_look_for_the_constraints_the_zip_holds():
+    # assemble() names them; each installer passes its own to uv tool install -c.
+    sh = (build_zip.INSTALLER / "install.sh").read_text(encoding="utf-8")
+    ps1 = (build_zip.INSTALLER / "install.ps1").read_text(encoding="ascii")
+    assert 'found_constraints="$here/$1-constraints.txt"' in sh
+    assert "find_one_wheel spine" in sh and "find_one_wheel thalamus" in sh
+    assert "($Project + '-constraints.txt')" in ps1
+    assert "Get-Constraints 'spine'" in ps1 and "Get-Constraints 'thalamus'" in ps1
+    assert CONSTRAINTS == [f"{name}-constraints.txt" for name in ("spine", "thalamus")]
+
+
+_needs_uv = pytest.mark.skipif(shutil.which("uv") is None, reason="needs uv on PATH")
+
+
+def _real_project(folder: Path, monkeypatch) -> Path:
+    """A project without dependencies, with an extra app and a group dev (both empty), locked by
+    the real uv offline (its cache in tmp_path)."""
+    monkeypatch.setenv("UV_OFFLINE", "1")
+    monkeypatch.setenv("UV_CACHE_DIR", str(folder.parent / "uv cache"))
+    folder.mkdir()
+    (folder / "pyproject.toml").write_text(
+        '[project]\nname = "spine"\nversion = "2.0.0rc1"\nrequires-python = ">=3.9"\n\n'
+        '[project.optional-dependencies]\napp = []\n\n[dependency-groups]\ndev = []\n',
+        encoding="utf-8")
+    subprocess.run(["uv", "lock"], cwd=folder, check=True, capture_output=True)
+    return folder
+
+
+@_needs_uv
+def test_check_lock_and_export_constraints_with_the_real_uv(tmp_path, monkeypatch):
+    # The flags exist in the uv on PATH, and the export holds no hash and not the project.
+    project = _real_project(tmp_path / "project", monkeypatch)
+    build_zip.check_lock(project)
+    exported = build_zip.export_constraints(project, ["app"]).decode("utf-8")
+    assert "--extra app" in exported
+    assert "--hash" not in exported
+    assert not [line for line in exported.splitlines()
+                if line.strip() and not line.startswith("#")]
+    assert sorted(p.name for p in project.iterdir()) == ["pyproject.toml", "uv.lock"]
+
+
+@_needs_uv
+def test_check_lock_refuses_a_stale_lock_with_the_real_uv(tmp_path, monkeypatch):
+    project = _real_project(tmp_path / "project", monkeypatch)
+    pyproject = project / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text(encoding="utf-8").replace("2.0.0rc1", "2.0.0rc2"),
+                         encoding="utf-8")
+    with pytest.raises(subprocess.CalledProcessError):
+        build_zip.check_lock(project)
 
 
 @posix_only
@@ -474,10 +768,6 @@ def test_a_floor_other_than_the_pin_stops_before_building(tmp_path, capsys, uv_c
     assert not (tmp_path / "out").exists()
 
 
-def test_installer_pin_is_314():
-    assert build_zip.installer_pin() == "3.14"
-
-
 def _installer_copy(tmp_path: Path, monkeypatch) -> Path:
     installer = tmp_path / "installer"
     shutil.copytree(build_zip.INSTALLER, installer)
@@ -587,48 +877,35 @@ def test_build_numbers_sort_in_time():
     assert all(len(n) == 8 for n in numbers)
 
 
-def test_stamp_version(tmp_path):
-    pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text('[build-system]\nrequires = ["setuptools>=61"]\n\n'
-                         '[project]\nname = "spine"\nversion = "2.0.0rc1"\n'
-                         'requires-python = ">=3.14"\n\n[tool.x]\nversion = "9"\n',
-                         encoding="utf-8")
-    assert build_zip.stamp_version(pyproject, BUILD) == f"2.0.0rc1+{BUILD}"
+def test_stamp_version():
+    text = ('[build-system]\nrequires = ["setuptools>=61"]\n\n'
+            '[project]\nname = "spine"\nversion = "2.0.0rc1"\n'
+            'requires-python = ">=3.14"\n\n[tool.x]\nversion = "9"\n')
     # Only the version in [project] changes, nothing else.
-    assert pyproject.read_text(encoding="utf-8") == (
+    assert build_zip.stamp_version(text, BUILD) == (
         '[build-system]\nrequires = ["setuptools>=61"]\n\n'
         f'[project]\nname = "spine"\nversion = "2.0.0rc1+{BUILD}"\n'
         'requires-python = ">=3.14"\n\n[tool.x]\nversion = "9"\n')
 
 
-def test_stamp_version_keeps_single_quotes(tmp_path):
-    pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text("[project]\nname = 'thalamus'\nversion = '2.1.0'  # the release\n",
-                         encoding="utf-8")
-    assert build_zip.stamp_version(pyproject, BUILD) == f"2.1.0+{BUILD}"
-    assert pyproject.read_text(encoding="utf-8") == (
+def test_stamp_version_keeps_single_quotes():
+    text = "[project]\nname = 'thalamus'\nversion = '2.1.0'  # the release\n"
+    assert build_zip.stamp_version(text, BUILD) == (
         f"[project]\nname = 'thalamus'\nversion = '2.1.0+{BUILD}'  # the release\n")
 
 
-def test_stamp_version_refuses_a_local_version(tmp_path):
-    pyproject = tmp_path / "pyproject.toml"
-    text = '[project]\nname = "spine"\nversion = "2.0.0+x"\n'
-    pyproject.write_text(text, encoding="utf-8")
+def test_stamp_version_refuses_a_local_version():
     with pytest.raises(ValueError, match=r"2\.0\.0\+x"):
-        build_zip.stamp_version(pyproject, BUILD)
-    assert pyproject.read_text(encoding="utf-8") == text
+        build_zip.stamp_version('[project]\nname = "spine"\nversion = "2.0.0+x"\n', BUILD)
 
 
 @pytest.mark.parametrize("text", ['[project]\nname = "spine"\n',
                                   '[project]\nname = "x"\n\n[tool.x]\nversion = "1.0"\n',
                                   '[project]\nversion = "1.0\'\n',
                                   '[project]\nversion = "1 0"\n'])
-def test_stamp_version_without_a_version_is_an_error(tmp_path, text):
-    pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text(text, encoding="utf-8")
+def test_stamp_version_without_a_version_is_an_error(text):
     with pytest.raises(ValueError, match="version"):
-        build_zip.stamp_version(pyproject, BUILD)
-    assert pyproject.read_text(encoding="utf-8") == text
+        build_zip.stamp_version(text, BUILD)
 
 
 def test_export_checkout_takes_only_what_is_committed(tmp_path):
@@ -715,6 +992,7 @@ def test_untracked_files_do_not_stop_the_build(tmp_path, monkeypatch, capsys):
         (path / ".idea" / "workspace.xml").write_text("<x/>", encoding="utf-8")
     built = []
     monkeypatch.setattr(build_zip, "build_wheel", _fake_build_wheel(built))
+    _fake_uv_steps(monkeypatch)
     assert _main(tmp_path, spine, thalamus) == 0, capsys.readouterr().err
     assert capsys.readouterr().out == f"{tmp_path / 'out' / ZIP}\n"
     # Not in the export either: only what is committed.
@@ -758,6 +1036,7 @@ def test_main_stamps_both_wheels_with_one_build(tmp_path, monkeypatch, capsys):
     before = {p: (p / "pyproject.toml").read_text(encoding="utf-8") for p in (spine, thalamus)}
     built = []
     monkeypatch.setattr(build_zip, "build_wheel", _fake_build_wheel(built))
+    _fake_uv_steps(monkeypatch)
     assert _main(tmp_path, spine, thalamus) == 0, capsys.readouterr().err
     out = tmp_path / "out"
     assert capsys.readouterr().out == f"{out / ZIP}\n"
@@ -774,5 +1053,254 @@ def test_main_stamps_both_wheels_with_one_build(tmp_path, monkeypatch, capsys):
         assert not build_zip.has_uncommitted_changes(path)
     assert sorted(p.name for p in out.iterdir()) == [ZIP]
     with zipfile.ZipFile(out / ZIP) as z:
-        assert z.read(f"{FOLDER}/{WHEEL}") == b"wheel of spine"
-        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == b"wheel of thalamus"
+        assert z.read(f"{FOLDER}/{WHEEL}") == _wheel_bytes("spine", f"{SPINE_RELEASE}+{BUILD}")
+        assert z.read(f"{FOLDER}/{THALAMUS_WHEEL}") == _wheel_bytes(
+            "thalamus", f"{THALAMUS_RELEASE}+{BUILD}")
+
+
+_SPINE_STATIC = "spine_app/web/static"
+_THALAMUS_STATIC = "src/thalamus/interfaces/web/static"
+
+
+@pytest.mark.parametrize("file", ["base.css", "htmx.min.js"])
+@pytest.mark.parametrize("case", ["missing in spine", "missing in thalamus", "missing in both",
+                                  "only in spine's folder, not committed", "differs"])
+def test_shared_static_files_must_be_equal(tmp_path, capsys, uv_calls, build_temp, file, case):
+    spine, thalamus = _checkouts(tmp_path)
+    if case in ("missing in spine", "missing in both"):
+        _commit_change(spine, f"{_SPINE_STATIC}/{file}", None)
+    if case in ("missing in thalamus", "missing in both"):
+        _commit_change(thalamus, f"{_THALAMUS_STATIC}/{file}", None)
+    if case == "only in spine's folder, not committed":
+        # The build takes what is committed: a file only in the folder is missing there.
+        _commit_change(spine, f"{_SPINE_STATIC}/{file}", None)
+        (spine / _SPINE_STATIC / file).write_bytes(STATIC[file])
+    if case == "differs":
+        _commit_change(thalamus, f"{_THALAMUS_STATIC}/{file}", STATIC[file] + b"/* newer */\n")
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    where = f"Spine's {_SPINE_STATIC}/{file}, Thalamus' {_THALAMUS_STATIC}/{file}"
+    expected = {
+        "missing in spine": f"static/{file} is missing in Spine ({where}); copy it from "
+                            "Thalamus and commit it: both apps serve the same file",
+        "missing in thalamus": f"static/{file} is missing in Thalamus ({where}); copy it from "
+                               "Spine and commit it: both apps serve the same file",
+        "missing in both": f"static/{file} is missing in both Spine and Thalamus ({where}); "
+                           "both apps serve it",
+        "differs": f"static/{file} differs between Spine and Thalamus ({where}); copy it from "
+                   "the newer side to the other and commit it: both apps serve the same file",
+    }
+    expected["only in spine's folder, not committed"] = expected["missing in spine"]
+    assert captured.err == f"build_zip.py: {expected[case]}\n"
+    assert captured.out == ""
+    # Checked before uv runs; the exports are gone.
+    assert uv_calls == []
+    assert list(build_temp.iterdir()) == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_equal_connection_keys_pass():
+    build_zip.check_connection_keys(KEYS, {"wikis": list(reversed(KEYS["wikis"])),
+                                           "hindsight": KEYS["hindsight"]})
+
+
+@pytest.mark.parametrize("thalamus,spine_sinks,expected", [
+    ({"wikis": ["branch", "web_url", "description"], "hindsight": KEYS["hindsight"]},
+     KEYS["hindsight sinks"],
+     "([wikis.*]: only Spine takes forge; only Thalamus takes description)"),
+    ({"wikis": KEYS["wikis"], "hindsight": ["token_env", "token_file", "url"]},
+     KEYS["hindsight sinks"],
+     "([hindsight.*]: only Thalamus takes token_file)"),
+    ({"wikis": KEYS["wikis"], "hindsight": KEYS["hindsight"]}, ["hindsight", "timeout"],
+     "(Spine's Hindsight sinks no longer take bank, which Thalamus reads from Spine's "
+     "[sinks.*])"),
+    ({"wikis": KEYS["wikis"], "hindsight": ["url"]}, ["timeout"],
+     "([hindsight.*]: only Spine takes token_env | Spine's Hindsight sinks no longer take "
+     "hindsight, bank, which Thalamus reads from Spine's [sinks.*])"),
+])
+def test_connection_keys_must_agree(thalamus, spine_sinks, expected):
+    spine = dict(KEYS, **{"hindsight sinks": spine_sinks})
+    with pytest.raises(ValueError) as exc:
+        build_zip.check_connection_keys(spine, thalamus)
+    assert str(exc.value) == (f"Spine and Thalamus no longer read the same blocks {expected}; "
+                              "change the side that is behind and commit it")
+
+
+def _no_build(log: Path) -> bool:
+    return not any(line.split("|")[1].startswith("build")
+                   for line in log.read_text(encoding="utf-8").splitlines())
+
+
+@posix_only
+def test_differing_connection_keys_stop_before_building(tmp_path, monkeypatch, capsys,
+                                                        build_temp):
+    spine, thalamus = _checkouts(tmp_path)
+    log = _use_stub(tmp_path, monkeypatch)
+    monkeypatch.setenv("THALAMUS_KEYS", json.dumps(dict(KEYS, wikis=["branch", "web_url"])))
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    assert captured.err == ("build_zip.py: Spine and Thalamus no longer read the same blocks "
+                            "([wikis.*]: only Spine takes forge); change the side that is "
+                            "behind and commit it\n")
+    assert captured.out == ""
+    assert _no_build(log)
+    # The exports and the environments the parts were asked in are gone.
+    assert list(build_temp.iterdir()) == []
+    assert not (tmp_path / "out").exists()
+
+
+@posix_only
+@pytest.mark.parametrize("failing", ["sync", "run"])
+def test_a_failed_question_for_the_keys_stops_before_building(tmp_path, monkeypatch, capsys,
+                                                              build_temp, failing):
+    spine, thalamus = _checkouts(tmp_path)
+    _stub_uv(tmp_path / "stubs", 'case "$1" in lock|export|sync|run) ;; *) exit 99 ;; esac\n'
+                                 f'if [ "$1" = {failing} ]; then\n'
+                                 '  echo "ModuleNotFoundError: No module named spine.config" >&2\n'
+                                 "  exit 1\nfi\n")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:{_git_only(tmp_path / 'git only')}:"
+                               "/usr/bin:/bin")
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    # The step that failed; a sync needs what installs need.
+    detail = {"sync": "(uv sync: rc 1, its output is above); uv sync installs the locked "
+                      "dependencies: it needs the network or a warm uv cache",
+              "run": "(uv run: rc 1, its output is above)"}[failing]
+    assert captured.err.splitlines()[-1] == (
+        f"build_zip.py: asking Spine (exported from {spine}) for the keys it takes failed "
+        f"{detail}")
+    assert captured.out == ""
+    assert list(build_temp.iterdir()) == []
+    assert not (tmp_path / "out").exists()
+
+
+@posix_only
+def test_an_answer_without_keys_stops_before_building(tmp_path, monkeypatch, capsys,
+                                                      build_temp):
+    spine, thalamus = _checkouts(tmp_path)
+    log = _use_stub(tmp_path, monkeypatch)
+    monkeypatch.setenv("THALAMUS_KEYS", "loading plugins...")
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    assert captured.err == (f"build_zip.py: asking Thalamus (exported from {thalamus}) for the "
+                            "keys it takes: it printed no keys but b'loading plugins...\\n'\n")
+    assert _no_build(log)
+    assert list(build_temp.iterdir()) == []
+
+
+# Stand-ins for the modules connection_keys imports: Spine's config (flat layout) and
+# Thalamus' connection models (src layout; model_fields as pydantic's, without pydantic).
+_FAKE_SPINE_CONFIG = """\
+WIKI_CONNECTION_KEYS = frozenset({"web_url", "forge"})
+HINDSIGHT_CONNECTION_KEYS = frozenset({"url"})
+SINK_PROVIDER_KEYS = {"hindsight": frozenset({"hindsight", "bank"}), "radar": frozenset()}
+"""
+_FAKE_THALAMUS_CONNECTIONS = """\
+class WikiConnection:
+    model_fields = {"web_url": None, "forge": None, "branch": None}
+
+
+class HindsightConnection:
+    model_fields = {"url": None}
+"""
+
+
+@_needs_uv
+@pytest.mark.parametrize("name,module,source", [
+    ("spine", "spine/config.py", _FAKE_SPINE_CONFIG),
+    ("thalamus", "src/thalamus/core/connections.py", _FAKE_THALAMUS_CONNECTIONS)])
+def test_connection_keys_with_the_real_uv(tmp_path, monkeypatch, name, module, source):
+    project = _real_project(tmp_path / "project", monkeypatch)
+    for package in Path(module).parents[:-1]:
+        (project / package).mkdir(parents=True, exist_ok=True)
+        if package.name != "src":
+            (project / package / "__init__.py").write_text("", encoding="utf-8")
+    (project / module).write_text(source, encoding="utf-8")
+    before = sorted(p.relative_to(project) for p in project.rglob("*"))
+    keys = build_zip.connection_keys(project, name, tmp_path / "venv")
+    expected = {"spine": {"wikis": ["forge", "web_url"], "hindsight": ["url"],
+                          "hindsight sinks": ["bank", "hindsight"]},
+                "thalamus": {"wikis": ["branch", "forge", "web_url"], "hindsight": ["url"]}}
+    assert keys == expected[name]
+    # Nothing written into the export (no .venv, no __pycache__ of the probe's imports).
+    assert sorted(p.relative_to(project) for p in project.rglob("*")) == before
+    assert (tmp_path / "venv").is_dir()
+
+
+@pytest.mark.parametrize("which,declared,lacks", [
+    ("spine", {"console": {"spine-cli": "spine.cli:main"}}, "the console script spine"),
+    # spine-app as a console script: on Windows it would open a console window.
+    ("spine", {"console": {"spine": "spine.cli:main", "spine-app": "spine_app.launcher:main"},
+               "gui": {}}, "the gui script spine-app"),
+    ("spine", {"extras": ["web"]}, "the extra app"),
+    ("spine", {"console": {}, "gui": {}, "extras": []},
+     "the console script spine, the gui script spine-app, the extra app"),
+    ("thalamus", {"console": {"Thalamus": "thalamus.cli:main"}}, "the console script thalamus"),
+])
+def test_a_wheel_without_what_the_installers_run_stops_before_the_zip(
+        tmp_path, monkeypatch, capsys, build_temp, which, declared, lacks):
+    spine, thalamus = _checkouts(tmp_path)
+    built = []
+    monkeypatch.setattr(build_zip, "build_wheel", _fake_build_wheel(built, **{which: declared}))
+    _fake_uv_steps(monkeypatch)
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    title, given, wheel = {"spine": ("Spine", spine, WHEEL),
+                           "thalamus": ("Thalamus", thalamus, THALAMUS_WHEEL)}[which]
+    assert captured.err == (
+        f"build_zip.py: the wheel of {title} ({wheel}, exported from {given}) lacks {lacks}; "
+        "the installers need them: declare them in its pyproject.toml ([project.scripts], "
+        "[project.gui-scripts], [project.optional-dependencies])\n")
+    assert captured.out == ""
+    # Spine's wheel is checked before Thalamus' is built.
+    assert len(built) == {"spine": 1, "thalamus": 2}[which]
+    assert list(build_temp.iterdir()) == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_a_wheel_that_is_no_zip_stops_before_the_zip(tmp_path, monkeypatch, capsys, build_temp):
+    spine, thalamus = _checkouts(tmp_path)
+    built = []
+    fake = _fake_build_wheel(built)
+
+    def build_wheel(out_dir: Path, project: Path) -> Path:
+        wheel = fake(out_dir, project)
+        wheel.write_bytes(b"not a zip")
+        return wheel
+
+    monkeypatch.setattr(build_zip, "build_wheel", build_wheel)
+    _fake_uv_steps(monkeypatch)
+    assert _main(tmp_path, spine, thalamus) == 2
+    assert capsys.readouterr().err == (f"build_zip.py: the wheel of Spine: {WHEEL} is no wheel "
+                                       "(not a zip)\n")
+    assert list(build_temp.iterdir()) == []
+    assert not (tmp_path / "out").exists()
+
+
+def test_wheel_lacks_reads_the_dist_info(tmp_path):
+    wheel = tmp_path / WHEEL
+    wheel.write_bytes(_wheel_bytes("spine", SPINE_RELEASE))
+    assert build_zip.wheel_lacks(wheel, "spine") == []
+    # Spine's wheel declares nothing Thalamus' must.
+    assert build_zip.wheel_lacks(wheel, "thalamus") == ["the console script thalamus"]
+    wheel.write_bytes(_wheel_bytes("spine", SPINE_RELEASE, console={}, gui={}, extras=[]))
+    assert build_zip.wheel_lacks(wheel, "spine") == [
+        "the console script spine", "the gui script spine-app", "the extra app"]
+
+
+def test_wheel_lacks_wants_one_dist_info(tmp_path):
+    wheel = tmp_path / WHEEL
+    with zipfile.ZipFile(wheel, "w") as z:
+        z.writestr("spine/__init__.py", "")
+    with pytest.raises(ValueError, match=r"holds 0 \.dist-info/METADATA, expected exactly one"):
+        build_zip.wheel_lacks(wheel, "spine")
+
+
+def test_wheel_lacks_names_an_unreadable_entry_points_txt(tmp_path):
+    wheel = tmp_path / WHEEL
+    with zipfile.ZipFile(wheel, "w") as z:
+        z.writestr("spine-1.dist-info/METADATA", "Name: spine\n")
+        z.writestr("spine-1.dist-info/entry_points.txt", "spine = spine.cli:main\n")
+    with pytest.raises(ValueError, match="entry_points.txt cannot be read") as exc:
+        build_zip.wheel_lacks(wheel, "spine")
+    assert "\n" not in str(exc.value)

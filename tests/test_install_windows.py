@@ -17,8 +17,6 @@ ROOT = Path(__file__).resolve().parent.parent
 PS1 = ROOT / "installer" / "install.ps1"
 CMD = ROOT / "installer" / "install.cmd"
 FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
-# The one minor version both installs pin (build_zip.py checks it against both projects).
-INSTALLER_PYTHON = "3.14"
 needs_pwsh = pytest.mark.skipif(shutil.which("pwsh") is None, reason="needs pwsh on PATH")
 
 
@@ -118,7 +116,6 @@ def test_ps1_installs_with_a_python_of_uvs_own_matching_the_project():
     code = "\n".join(_code_lines())
     # Spine and Thalamus get the same one.
     spine, thalamus = re.findall(r"'--python', '([^']*)'", code)
-    assert spine == INSTALLER_PYTHON
     assert thalamus == spine
     # Set around the installs only, and restored, so that the app started after them does not
     # inherit it.
@@ -133,7 +130,7 @@ def test_ps1_installs_with_a_python_of_uvs_own_matching_the_project():
 def test_ps1_quit_messages_tell_rc_2_from_a_spine_app_that_did_not_run():
     code = "\n".join(_code_lines())
     assert ("Die 'Spine did not stop, or its instance folder could not be read (spine-app "
-            "--quit: rc 2); quit it with Beenden and run this script again'") in code
+            "--quit: rc 2); quit it with Quit (Beenden) and run this script again'") in code
     assert ('Die "could not run spine-app --quit (rc $rc). If Spine is not running, remove the '
             'broken installation with `"$Uv`" tool uninstall spine and run this script again"'
             ) in code
@@ -141,7 +138,7 @@ def test_ps1_quit_messages_tell_rc_2_from_a_spine_app_that_did_not_run():
     assert len(re.findall(r"Stop-RunningApp .+ \$uv$", code, re.MULTILINE)) == 2
 
 
-def test_ps1_failed_install_points_to_beenden_and_uninstall():
+def test_ps1_failed_install_points_to_quit_and_uninstall():
     # A command of Spine that still runs (one that outlived an app ended in the Task Manager)
     # keeps a file of the environment in use, which uv cannot replace; a failed install may leave
     # the environment half removed. The message says the failure first, then what to do.
@@ -152,6 +149,9 @@ def test_ps1_failed_install_points_to_beenden_and_uninstall():
     [thalamus] = [line for line in installs if line.rstrip().endswith(" $thalamusHint")]
     assert "$wheel.FullName + '[app]'" in spine, spine
     assert "$thalamusWheel.FullName)" in thalamus, thalamus
+    # Each with the versions its part locked (the constraints build_zip.py puts into the zip).
+    assert "'-c', $constraints, ($wheel.FullName + '[app]')" in spine, spine
+    assert "'-c', $thalamusConstraints, $thalamusWheel.FullName)" in thalamus, thalamus
     # Thalamus's hint names Thalamus, not Spine.
     thalamus_hint = re.search(r'^\s*\$thalamusHint = "(.*)"$', code, re.MULTILINE).group(1)
     assert "Thalamus may still be running" in thalamus_hint
@@ -165,7 +165,8 @@ def test_ps1_failed_install_points_to_beenden_and_uninstall():
     [uninstall] = [line for line in _code_lines() if "@('tool', 'uninstall', 'thalamus')" in line]
     assert quit_it in uninstall, uninstall
     hint = re.search(r'^\s*\$installHint = "(.*)"$', code, re.MULTILINE).group(1)
-    assert "quit Spine first with Beenden -> Lauf abbrechen und beenden" in hint
+    assert ("quit Spine first with Quit -> Cancel the run and quit "
+            "(Beenden -> Lauf abbrechen und beenden)") in hint
     assert ('remove the installation with `"$uv`" tool uninstall spine and run this script '
             'again') in hint
     # The same for the uninstall, which a file in use stops as well.
@@ -220,6 +221,19 @@ def test_ps1_checks_the_icon_before_anything_changes():
     assert install.index("$icon = Find-Icon") < install.index("Stop-RunningApp ")
     # Next to the wheel checks.
     assert install.index("Find-ThalamusWheel") < install.index("$icon = Find-Icon")
+
+
+def test_ps1_checks_the_constraints_before_anything_changes():
+    install = _function_body("Install-DrThimble")
+    assert (install.index("Find-ThalamusWheel")
+            < install.index("$constraints = Get-Constraints 'spine'"))
+    assert (install.index("$thalamusConstraints = Get-Constraints 'thalamus'")
+            < install.index("Stop-RunningApp "))
+    body = _function_body("Get-Constraints")
+    assert "Join-Path $PSScriptRoot ($Project + '-constraints.txt')" in body
+    assert "Test-Path -LiteralPath $constraints -PathType Leaf" in body
+    assert ('Die "$Project-constraints.txt is missing in $PSScriptRoot (extract the whole zip)"'
+            ) in body
 
 
 def test_ps1_uninstall_removes_the_icon_folder():

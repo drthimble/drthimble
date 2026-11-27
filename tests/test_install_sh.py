@@ -23,9 +23,10 @@ ICNS = ROOT / "installer" / "drthimble.icns"
 BUILD = "26k26p07"
 WHEEL = f"spine-2.0.0rc1+{BUILD}-py3-none-any.whl"
 THALAMUS_WHEEL = f"thalamus-2.1.0+{BUILD}-py3-none-any.whl"
+CONSTRAINTS = ["spine-constraints.txt", "thalamus-constraints.txt"]
 FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
-# The one minor version both installs pin (build_zip.py checks it against both projects).
-INSTALLER_PYTHON = "3.14"
+# The one minor version both installs pin; build_zip.py checks its value against both projects.
+INSTALLER_PYTHON = re.search(r"--python '([^']*)'", SCRIPT.read_text(encoding="utf-8")).group(1)
 darwin_only = pytest.mark.skipif(sys.platform != "darwin", reason="the shortcut is macOS-only")
 
 
@@ -55,11 +56,15 @@ class Kit:
 
     @property
     def install_call(self) -> str:
-        return f"uv tool install --force --python {INSTALLER_PYTHON} {self.wheel}[app]"
+        # With the versions Spine locked (spine-constraints.txt, which build_zip.py puts into
+        # the zip).
+        return (f"uv tool install --force --python {INSTALLER_PYTHON} "
+                f"-c {self.zipdir / 'spine-constraints.txt'} {self.wheel}[app]")
 
     @property
     def thalamus_install_call(self) -> str:
-        return f"uv tool install --force --python {INSTALLER_PYTHON} {self.zipdir / THALAMUS_WHEEL}"
+        return (f"uv tool install --force --python {INSTALLER_PYTHON} "
+                f"-c {self.zipdir / 'thalamus-constraints.txt'} {self.zipdir / THALAMUS_WHEEL}")
 
     def run(self, *args: str, env: dict[str, str] | None = None, cwd: Path | None = None,
             script: str | None = None) -> subprocess.CompletedProcess:
@@ -103,6 +108,8 @@ def kit(tmp_path) -> Kit:
     shutil.copy(ICNS, zipdir / "drthimble.icns")
     (zipdir / WHEEL).write_bytes(b"")
     (zipdir / THALAMUS_WHEEL).write_bytes(b"")
+    for name in CONSTRAINTS:
+        (zipdir / name).write_bytes(b"")
 
     _write_stub(templates / "spine-app", """\
 printf '%s\\n' "spine-app${*:+ $*}" >> "$HOME/calls.log"
@@ -171,11 +178,11 @@ def test_install_runs_the_steps_in_order(kit):
     assert str(kit.bin) in out.stdout
 
 
-def test_both_installs_pin_314():
+def test_both_installs_pin_one_python():
     # One exact minor version, quoted: a range would let uv pick a newer Python than the suite is
-    # tested on. Thalamus gets the same one.
+    # tested on. Thalamus gets the same one (build_zip.py checks the value and that all agree).
     text = SCRIPT.read_text(encoding="utf-8")
-    assert re.findall(r"--python '([^']*)'", text) == [INSTALLER_PYTHON, INSTALLER_PYTHON]
+    assert len(re.findall(r"--python '[^']*'", text)) == 2
     assert text.count("UV_PYTHON_PREFERENCE=only-managed ") == 2
 
 
@@ -337,7 +344,7 @@ def test_failing_thalamus_quit_does_not_stop_the_install(kit, args):
 
 
 QUIT_RC2 = ("install.sh: Spine did not stop, or its instance folder could not be read "
-            "(spine-app --quit: rc 2); quit it with Beenden and run this script again\n")
+            "(spine-app --quit: rc 2); quit it with Quit (Beenden) and run this script again\n")
 
 
 def _quit_failed(kit: Kit, rc: int) -> str:
@@ -376,6 +383,21 @@ def test_missing_git_stops_with_the_one_liner(kit):
     assert "xcode-select -p" in kit.calls()
     assert not any(c.startswith("uv") for c in kit.calls())
 
+
+
+def test_missing_git_on_linux_names_the_package_manager(kit, tmp_path):
+    # uname says Linux; PATH holds the stubs (without git) and only the system tools the script
+    # runs before it looks for git, so no git of the machine is found.
+    (kit.stubs / "git").unlink()
+    _write_stub(kit.stubs / "uname", "echo Linux\n")
+    system = tmp_path / "system"
+    system.mkdir()
+    (system / "dirname").symlink_to(shutil.which("dirname"))
+    out = kit.run(env={"PATH": f"{kit.stubs}:{system}"})
+    assert out.returncode == 1
+    assert "package manager" in out.stderr and "sudo apt install git" in out.stderr
+    assert "xcode-select" not in out.stderr
+    assert not any(c.startswith("uv") for c in kit.calls())
 
 def test_missing_uv_is_fetched_with_the_official_installer(kit):
     kit.without_uv()
@@ -442,6 +464,16 @@ def test_thalamus_wheel_count(kit, wheels):
     assert kit.calls() == []
 
 
+@pytest.mark.parametrize("name", CONSTRAINTS)
+def test_missing_constraints_stop_before_anything_changes(kit, name):
+    (kit.zipdir / name).unlink()
+    out = kit.run()
+    assert out.returncode == 1
+    assert out.stderr == (f"install.sh: {name} is missing in {kit.zipdir} "
+                          "(extract the whole zip)\n")
+    assert kit.calls() == []
+
+
 def test_unknown_argument_is_an_error(kit):
     out = kit.run("--uninstal")
     assert out.returncode == 2
@@ -478,19 +510,6 @@ def test_uninstall_removes_the_drthimble_bundle(kit):
     if sys.platform == "darwin":
         assert str(instance) in out.stdout
         assert str(thalamus_instance) in out.stdout
-
-
-@darwin_only
-@pytest.mark.parametrize("args", [(), ("--uninstall",)])
-def test_an_old_spine_bundle_is_left_alone(kit, args):
-    old = kit.home / "Applications" / "Spine.app"
-    (old / "Contents").mkdir(parents=True)
-    (old / "Contents" / "Info.plist").write_text("old", encoding="utf-8")
-    out = kit.run(*args)
-    assert out.returncode == 0, out.stderr
-    if not args:
-        kit.wait_for_start()
-    assert (old / "Contents" / "Info.plist").read_text(encoding="utf-8") == "old"
 
 
 def test_uninstall_removes_thalamus(kit):

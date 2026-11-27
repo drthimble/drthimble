@@ -146,6 +146,17 @@ function Find-OneWheel([string]$Project) {
     $wheels[0]
 }
 
+# $Project-constraints.txt next to this script: the versions the project locked (uv.lock), which
+# build_zip.py exports into the zip; uv installs exactly those (-c), so that every install of one
+# zip gets the same packages. Checked before anything changes, like the wheels.
+function Get-Constraints([string]$Project) {
+    $constraints = Join-Path $PSScriptRoot ($Project + '-constraints.txt')
+    if (-not (Test-Path -LiteralPath $constraints -PathType Leaf)) {
+        Die "$Project-constraints.txt is missing in $PSScriptRoot (extract the whole zip)"
+    }
+    $constraints
+}
+
 function Find-Wheel {
     Find-OneWheel 'spine'
 }
@@ -264,7 +275,7 @@ function Stop-RunningApp([string]$App, [string]$Bin, [string]$Uv) {
     $process = Start-Process -FilePath $App -ArgumentList '--quit' -WorkingDirectory $Bin -Wait -PassThru
     $rc = $process.ExitCode
     if ($rc -eq 2) {
-        Die 'Spine did not stop, or its instance folder could not be read (spine-app --quit: rc 2); quit it with Beenden and run this script again'
+        Die 'Spine did not stop, or its instance folder could not be read (spine-app --quit: rc 2); quit it with Quit (Beenden) and run this script again'
     }
     if ($rc -ne 0) {
         Die "could not run spine-app --quit (rc $rc). If Spine is not running, remove the broken installation with `"$Uv`" tool uninstall spine and run this script again"
@@ -333,6 +344,8 @@ function Install-DrThimble {
     $version = Get-WheelVersion $wheel
     $thalamusWheel = Find-ThalamusWheel
     $thalamusVersion = Get-WheelVersion $thalamusWheel
+    $constraints = Get-Constraints 'spine'
+    $thalamusConstraints = Get-Constraints 'thalamus'
     $icon = Find-Icon
     Assert-Git
     $lnk = Get-ShortcutPath
@@ -347,7 +360,7 @@ function Install-DrThimble {
     # cannot replace: spine-app --quit cancels a running command, but one of an app ended
     # otherwise (the Task Manager, a crash) may run on. A failed install may also leave the
     # environment half removed.
-    $installHint = "If Windows reported a file in use, a run of Spine may still be going on: wait a few minutes (or sign out of Windows and in again) and run this script again; to update during a run, quit Spine first with Beenden -> Lauf abbrechen und beenden. If it keeps failing, remove the installation with `"$uv`" tool uninstall spine and run this script again; your data stay."
+    $installHint = "If Windows reported a file in use, a run of Spine may still be going on: wait a few minutes (or sign out of Windows and in again) and run this script again; to update during a run, quit Spine first with Quit -> Cancel the run and quit (Beenden -> Lauf abbrechen und beenden). If it keeps failing, remove the installation with `"$uv`" tool uninstall spine and run this script again; your data stay."
     # The same for Thalamus: a Thalamus that did not quit (Stop-Thalamus goes on) keeps its files
     # in use.
     $thalamusHint = "If Windows reported a file in use, Thalamus may still be running: quit it on its page or with Stop (Stoppen) on the overview of Spine (or sign out of Windows and in again) and run this script again. If it keeps failing, remove its installation with `"$uv`" tool uninstall thalamus and run this script again; your data stay."
@@ -361,13 +374,13 @@ function Install-DrThimble {
     # fresh machine, for which a dependency may have no wheel yet. Thalamus goes into an
     # environment of its own, with the same Python; no Start menu entry and no start: it runs
     # when it is switched on in Spine's settings, or by hand (thalamus app --include
-    # <spine.toml> once, then thalamus app).
+    # <spine.toml> once, then thalamus app). -c: the versions each part locked (Get-Constraints).
     $savedPreference = $env:UV_PYTHON_PREFERENCE
     $env:UV_PYTHON_PREFERENCE = 'only-managed'
     try {
-        Invoke-Native "uv could not install $($wheel.FullName)" $uv @('tool', 'install', '--force', '--python', '3.14', ($wheel.FullName + '[app]')) $installHint
+        Invoke-Native "uv could not install $($wheel.FullName)" $uv @('tool', 'install', '--force', '--python', '3.14', '-c', $constraints, ($wheel.FullName + '[app]')) $installHint
         Say "installing Thalamus $thalamusVersion with uv"
-        Invoke-Native "uv could not install $($thalamusWheel.FullName)" $uv @('tool', 'install', '--force', '--python', '3.14', $thalamusWheel.FullName) $thalamusHint
+        Invoke-Native "uv could not install $($thalamusWheel.FullName)" $uv @('tool', 'install', '--force', '--python', '3.14', '-c', $thalamusConstraints, $thalamusWheel.FullName) $thalamusHint
     } finally {
         $env:UV_PYTHON_PREFERENCE = $savedPreference
     }
