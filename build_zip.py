@@ -11,8 +11,9 @@ build (2.0.0rc1+26k26p07), and its constraints are exported from the uv.lock com
 
     python3 build_zip.py --spine PATH --thalamus PATH [--out-dir DIR]
 
-Standard library only; the checkouts are exported with git, the wheels built and the locks checked
-and exported with uv (uv build, uv lock --check, uv export); both must be on PATH.
+Standard library only; the checkouts are exported with git, the wheels built, the locks checked
+and exported and the exports asked for their connection keys with uv (uv build, uv lock --check,
+uv export, uv sync and uv run); both must be on PATH.
 """
 # Runs under macOS's /usr/bin/python3 (3.9) as well: the PEP 604 annotations stay unevaluated,
 # and pyproject.toml is read with patterns, not tomllib (3.11+).
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 import re
 import subprocess
@@ -71,6 +73,23 @@ _BINARIES = ["drthimble.icns", "drthimble.ico"]
 # each checkout keeps them in.
 _SHARED_STATIC = ["base.css", "htmx.min.js"]
 _STATIC_DIRS = {"spine": "spine_app/web/static", "thalamus": "src/thalamus/interfaces/web/static"}
+# How each part is asked for the keys it takes: (folder of its packages in the checkout, code
+# that prints them as JSON, {block: sorted keys}). Both read the connection blocks [wikis.*] and
+# [hindsight.*] of one file; Thalamus also reads hindsight and bank from Spine's Hindsight sinks
+# (its --include of spine.toml).
+_KEY_PROBES = {
+    "spine": (".", "from spine.config import (HINDSIGHT_CONNECTION_KEYS, SINK_PROVIDER_KEYS,\n"
+                   "                          WIKI_CONNECTION_KEYS)\n"
+                   "keys = {'wikis': WIKI_CONNECTION_KEYS,\n"
+                   "        'hindsight': HINDSIGHT_CONNECTION_KEYS,\n"
+                   "        'hindsight sinks': SINK_PROVIDER_KEYS['hindsight']}\n"),
+    "thalamus": ("src", "from thalamus.core.connections import (HindsightConnection,\n"
+                        "                                     WikiConnection)\n"
+                        "keys = {'wikis': WikiConnection.model_fields,\n"
+                        "        'hindsight': HindsightConnection.model_fields}\n"),
+}
+_CONNECTION_BLOCKS = ["wikis", "hindsight"]
+_SINK_KEYS_THALAMUS_READS = ["hindsight", "bank"]
 
 
 def build_number(when: datetime) -> str:
@@ -163,6 +182,57 @@ def export_constraints(project: Path, extras: list[str]) -> bytes:
                            "--no-default-groups", *extra_args],
                           cwd=project, check=True, stdout=subprocess.PIPE)
     return done.stdout
+
+
+def connection_keys(project: Path, name: str, venv: Path) -> dict[str, list[str]]:
+    """The keys the part name (spine or thalamus) takes in its blocks, as _KEY_PROBES asks them
+    of the export project: {block: sorted keys}. Installs the dependencies its uv.lock holds
+    (Thalamus' models need pydantic), without dev and without the project itself, into an
+    environment at venv (`uv sync --frozen --no-dev --no-install-project`, with
+    UV_PROJECT_ENVIRONMENT: nothing is written into project, nothing installed anywhere else),
+    then runs the probe there (`uv run --frozen --no-sync python -I -B`); it imports the part
+    from the export's own folder, put first on sys.path, so the answer is that of what gets
+    built. Raises FileNotFoundError when there is no uv, subprocess.CalledProcessError when a
+    step fails (uv's and Python's output, which names the cause, goes to the terminal) and
+    ValueError when the probe prints no such answer."""
+    folder, probe = _KEY_PROBES[name]
+    code = ("import json, sys\nsys.path.insert(0, sys.argv[1])\n" + probe +
+            "print(json.dumps({block: sorted(found) for block, found in keys.items()}))\n")
+    env = dict(os.environ, UV_PROJECT_ENVIRONMENT=str(venv))
+    # --quiet: not the list of every package installed; uv's errors still show.
+    subprocess.run(["uv", "sync", "--frozen", "--quiet", "--no-dev", "--no-install-project"],
+                   cwd=project, check=True, env=env)
+    # -B: no __pycache__ of the imports in the export, which is built next.
+    done = subprocess.run(["uv", "run", "--frozen", "--no-sync", "python", "-I", "-B", "-c",
+                           code, str(project / folder)],
+                          cwd=project, check=True, stdout=subprocess.PIPE, env=env)
+    try:
+        return json.loads(done.stdout)
+    except ValueError:
+        raise ValueError(f"printed no keys but {done.stdout[:200]!r}") from None
+
+
+def check_connection_keys(spine: dict[str, list[str]], thalamus: dict[str, list[str]]) -> None:
+    """Checks the keys of connection_keys of both parts: each block of _CONNECTION_BLOCKS takes
+    the same keys in Spine and Thalamus, and Spine's Hindsight sinks still take
+    _SINK_KEYS_THALAMUS_READS. Raises ValueError, in one line listing the keys only one side
+    has (and the sink keys Spine no longer takes), otherwise."""
+    problems = []
+    for block in _CONNECTION_BLOCKS:
+        spine_keys, thalamus_keys = set(spine[block]), set(thalamus[block])
+        if spine_keys != thalamus_keys:
+            sides = [f"only {title} takes {', '.join(sorted(keys))}"
+                     for title, keys in (("Spine", spine_keys - thalamus_keys),
+                                         ("Thalamus", thalamus_keys - spine_keys)) if keys]
+            problems.append(f"[{block}.*]: {'; '.join(sides)}")
+    gone = [key for key in _SINK_KEYS_THALAMUS_READS if key not in spine["hindsight sinks"]]
+    if gone:
+        problems.append(f"Spine's Hindsight sinks no longer take {', '.join(gone)}, which "
+                        "Thalamus reads from Spine's [sinks.*]")
+    if problems:
+        raise ValueError("Spine and Thalamus no longer read the same blocks "
+                         f"({' | '.join(problems)}); change the side that is behind and "
+                         "commit it")
 
 
 def build_wheel(out_dir: Path, project: Path) -> Path:
@@ -332,16 +402,18 @@ def main(argv: list[str] | None = None) -> int:
     both), the Python pin and that neither checkout has uncommitted changes; then exports what
     is committed in each into a temporary folder, checks that both exports hold the same shared
     static files, checks that each committed uv.lock is up to date and exports its constraints
-    from it, stamps each release with the build of this run (local time), builds each wheel
-    there and assembles the zip in --out-dir (default dist/ next to this script, created when
-    missing); prints the zip's path. When a path is no checkout of its project, a
-    requires-python floor is not the installers' pin, the installers disagree, a checkout has
-    uncommitted changes or is no git checkout, has no committed uv.lock or one that is out of
-    date, a release has no version or already a local one, a shared static file is missing or
-    differs, git or uv is missing, an export or a build fails or a wheel is not a pure-Python
-    one of its project, it says so in one line on stderr and returns 2; the out folder is then
-    not touched, the temporary folder is removed, and uv does not run while a check that needs
-    no uv fails. The checkouts themselves are never changed."""
+    from it, asks each export for the keys of its connection blocks and checks that they agree,
+    stamps each release with the build of this run (local time), builds each wheel there and
+    assembles the zip in --out-dir (default dist/ next to this script, created when missing);
+    prints the zip's path. When a path is no checkout of its project, a requires-python floor
+    is not the installers' pin, the installers disagree, a checkout has uncommitted changes or
+    is no git checkout, has no committed uv.lock or one that is out of date, a release has no
+    version or already a local one, a shared static file is missing or differs, the connection
+    keys do not agree, git or uv is missing, an export, a question for the keys or a build
+    fails or a wheel is not a pure-Python one of its project, it says so in one line on stderr
+    and returns 2; the out folder is then not touched, the temporary folder is removed, and uv
+    does not run while a check that needs no uv fails. The checkouts themselves are never
+    changed."""
     parser = argparse.ArgumentParser(prog="build_zip.py", description=__doc__.splitlines()[0])
     parser.add_argument("--spine", type=Path, required=True, metavar="PATH",
                         help="a checkout of Spine, whose wheel goes into the zip")
@@ -445,6 +517,29 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             constraints.append(export.parent / f"{name}-constraints.txt")
             constraints[-1].write_bytes(data)
+        # What each part takes in the blocks both read, asked of the export (not built yet):
+        # a key one side gained or dropped would be refused, or ignored, by the other.
+        keys = {}
+        for title, name, given, export, _ in exports:
+            try:
+                keys[name] = connection_keys(export, name, export.parent / "venv")
+            except FileNotFoundError:
+                print(_UV_MISSING, file=sys.stderr)
+                return 2
+            except subprocess.CalledProcessError as exc:
+                print(f"build_zip.py: asking {title} (exported from {given}) for the keys it "
+                      f"takes failed (uv run: rc {exc.returncode}, its output is above)",
+                      file=sys.stderr)
+                return 2
+            except ValueError as exc:
+                print(f"build_zip.py: asking {title} (exported from {given}) for the keys it "
+                      f"takes: it {exc}", file=sys.stderr)
+                return 2
+        try:
+            check_connection_keys(keys["spine"], keys["thalamus"])
+        except ValueError as exc:
+            print(f"build_zip.py: {exc}", file=sys.stderr)
+            return 2
         for title, _, given, export, stamped in exports:
             (export / "pyproject.toml").write_text(stamped, encoding="utf-8")
             out = export.parent / "dist"

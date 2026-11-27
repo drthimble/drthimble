@@ -3,6 +3,7 @@
 or a fake build_wheel, so no test runs the real build. check_lock and export_constraints also
 run once against the real uv, on a project without dependencies (offline)."""
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -34,6 +35,10 @@ ICONS = ["drthimble.icns", "drthimble.ico"]
 CONSTRAINTS = ["spine-constraints.txt", "thalamus-constraints.txt"]
 FILES = {WHEEL, THALAMUS_WHEEL, *CONSTRAINTS, *TEXTS, *ICONS}
 PLACEHOLDERS = ["{build}", "{version}", "{spine_version}", "{thalamus_version}"]
+# What both parts answer when asked for their keys (connection_keys): the same connection keys,
+# and Spine's Hindsight sinks take hindsight and bank.
+KEYS = {"wikis": ["branch", "forge", "web_url"], "hindsight": ["token_env", "url"],
+        "hindsight sinks": ["bank", "hindsight", "timeout"]}
 # The shared static files of both fake checkouts.
 STATIC = {"base.css": b":root { --ink: #222; }\n", "htmx.min.js": b"var htmx = {};\n"}
 posix_only = pytest.mark.skipif(os.name == "nt", reason="the stub uv is a sh script")
@@ -183,11 +188,12 @@ def _fake_build_wheel(built: list):
     return build_wheel
 
 
-def _fake_locks(monkeypatch) -> list:
-    """Stand-ins for check_lock (passes) and export_constraints (b"constraints of <name>",
-    <name> from the pyproject.toml of the project); returns the list of (step, project, its
-    pyproject.toml's text then) they append to."""
+def _fake_uv_steps(monkeypatch) -> list:
+    """Stand-ins for check_lock (passes), export_constraints (b"constraints of <name>", <name>
+    from the pyproject.toml of the project) and connection_keys (KEYS); returns the list of
+    (step, project, its pyproject.toml's text then) the first two append to."""
     steps = []
+    monkeypatch.setattr(build_zip, "connection_keys", lambda project, name, venv: KEYS)
 
     def check_lock(project: Path) -> None:
         steps.append(("check", project, (project / "pyproject.toml").read_text(encoding="utf-8")))
@@ -366,7 +372,8 @@ def _stub_uv(folder: Path, body: str) -> None:
 @posix_only
 def test_build_reports_a_failed_build(tmp_path, monkeypatch, capsys):
     # The lock checks and exports pass; the build fails.
-    _stub_uv(tmp_path / "stubs", 'case "$1" in lock|export) exit 0 ;; esac\n'
+    _stub_uv(tmp_path / "stubs", 'case "$1" in lock|export|sync) exit 0 ;;\n'
+                                 f"  run) echo '{json.dumps(KEYS)}'; exit 0 ;; esac\n"
                                  "echo 'build backend failed' >&2\nexit 1\n")
     spine, thalamus = _checkouts(tmp_path)
     monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:{_git_only(tmp_path / 'git only')}:"
@@ -379,13 +386,16 @@ def test_build_reports_a_failed_build(tmp_path, monkeypatch, capsys):
     assert not (tmp_path / "out").exists()
 
 
-# The stub logs its working folder, its arguments and the version line of the pyproject.toml
-# there (one line per call). lock --check fails (rc 1) when that pyproject.toml names the project
-# in $STALE; export prints two constraint lines naming the project and its arguments; build
-# writes an sdist and the given wheels into the folder after --out-dir: $SPINE_WHEELS when that
-# pyproject.toml names spine, $THALAMUS_WHEELS when it names thalamus, else $WHEELS.
+# The stub logs its working folder, its arguments (newlines as spaces) and the version line of
+# the pyproject.toml there (one line per call), sync and run also their UV_PROJECT_ENVIRONMENT
+# (to $LOG.env). lock --check fails (rc 1) when that pyproject.toml names the project in $STALE;
+# export prints two constraint lines naming the project and its arguments; sync passes; run
+# prints $SPINE_KEYS or $THALAMUS_KEYS (by that pyproject.toml's name); build writes an sdist and
+# the given wheels into the folder after --out-dir: $SPINE_WHEELS when that pyproject.toml names
+# spine, $THALAMUS_WHEELS when it names thalamus, else $WHEELS.
 _WRITE_WHEELS = """\
-printf '%s|%s|%s\\n' "$PWD" "$*" "$(grep '^version' pyproject.toml 2>/dev/null)" >> "$LOG"
+printf '%s|%s|%s\\n' "$PWD" "$(printf '%s' "$*" | tr '\\n' ' ')" \\
+  "$(grep '^version' pyproject.toml 2>/dev/null)" >> "$LOG"
 name=$(sed -n 's/^name = "\\(.*\\)"$/\\1/p' pyproject.toml 2>/dev/null)
 case "$1" in
   lock)
@@ -395,6 +405,15 @@ case "$1" in
     exit 0 ;;
   export)
     printf 'pinned-%s==1.0\\n# args: %s\\n' "$name" "$*"
+    exit 0 ;;
+  sync)
+    printf '%s|%s\\n' "$1" "${UV_PROJECT_ENVIRONMENT-}" >> "$LOG.env"
+    exit 0 ;;
+  run)
+    printf '%s|%s\\n' "$1" "${UV_PROJECT_ENVIRONMENT-}" >> "$LOG.env"
+    keys=$THALAMUS_KEYS
+    if [ "$name" = spine ]; then keys=$SPINE_KEYS; fi
+    printf '%s\\n' "$keys"
     exit 0 ;;
   build) ;;
   *) echo "uv stub: unexpected call: $*" >&2; exit 99 ;;
@@ -418,6 +437,8 @@ def _use_stub(tmp_path: Path, monkeypatch, spine_wheels: str = WHEEL) -> Path:
     monkeypatch.setenv("WHEELS", "")
     monkeypatch.setenv("SPINE_WHEELS", spine_wheels)
     monkeypatch.setenv("THALAMUS_WHEELS", THALAMUS_WHEEL)
+    monkeypatch.setenv("SPINE_KEYS", json.dumps(KEYS))
+    monkeypatch.setenv("THALAMUS_KEYS", json.dumps(KEYS))
     return tmp_path / "uv.log"
 
 
@@ -435,19 +456,33 @@ def test_main_builds_both_checkouts(tmp_path, monkeypatch, capsys):
     assert sorted(p.name for p in out.iterdir()) == [ZIP]
     calls = [line.split("|") for line in log.read_text(encoding="utf-8").splitlines()]
     # Both locks checked and their constraints exported, on the unstamped exports (uv lock
-    # --check would take the stamped version for a change), before either wheel is built.
+    # --check would take the stamped version for a change), then both asked for their keys,
+    # before either wheel is built.
     assert [args.split()[0] for _, args, _ in calls] == ["lock", "export", "lock", "export",
+                                                         "sync", "run", "sync", "run",
                                                          "build", "build"]
-    for _, args, version in calls[:4]:
+    for _, args, version in calls[:8]:
         assert "+" not in version
-    assert calls[0][0] == calls[1][0] == calls[4][0]
-    assert calls[2][0] == calls[3][0] == calls[5][0]
+    assert calls[0][0] == calls[1][0] == calls[4][0] == calls[5][0] == calls[8][0]
+    assert calls[2][0] == calls[3][0] == calls[6][0] == calls[7][0] == calls[9][0]
     assert [args for _, args, _ in calls[:4]] == [
         "lock --check",
         "export --frozen --no-hashes --no-emit-project --no-default-groups --extra app",
         "lock --check",
         "export --frozen --no-hashes --no-emit-project --no-default-groups"]
-    calls = calls[4:]
+    # The keys come from the export's own folder (Thalamus' src/), with only the locked
+    # dependencies installed, into an environment beside the export, never into it.
+    for (cwd, sync, _), (_, run, _), folder in ((calls[4], calls[5], "."),
+                                                (calls[6], calls[7], "src")):
+        assert sync == "sync --frozen --quiet --no-dev --no-install-project"
+        assert run.startswith("run --frozen --no-sync python -I -B -c ")
+        assert Path(run.split()[-1]).resolve() == Path(cwd).resolve() / folder
+    envs = [line.split("|") for line in
+            (tmp_path / "uv.log.env").read_text(encoding="utf-8").splitlines()]
+    assert [(step, Path(venv).resolve()) for step, venv in envs] == [
+        (step, Path(calls[i][0]).resolve().parent / "venv")
+        for i in (4, 6) for step in ("sync", "run")]
+    calls = calls[8:]
     # uv builds the stamped exports, never a checkout, nor this repository.
     assert sorted(version for _, _, version in calls) == sorted([
         f'version = "{SPINE_RELEASE}+{BUILD}"', f'version = "{THALAMUS_RELEASE}+{BUILD}"'])
@@ -912,7 +947,7 @@ def test_untracked_files_do_not_stop_the_build(tmp_path, monkeypatch, capsys):
         (path / ".idea" / "workspace.xml").write_text("<x/>", encoding="utf-8")
     built = []
     monkeypatch.setattr(build_zip, "build_wheel", _fake_build_wheel(built))
-    _fake_locks(monkeypatch)
+    _fake_uv_steps(monkeypatch)
     assert _main(tmp_path, spine, thalamus) == 0, capsys.readouterr().err
     assert capsys.readouterr().out == f"{tmp_path / 'out' / ZIP}\n"
     # Not in the export either: only what is committed.
@@ -956,7 +991,7 @@ def test_main_stamps_both_wheels_with_one_build(tmp_path, monkeypatch, capsys):
     before = {p: (p / "pyproject.toml").read_text(encoding="utf-8") for p in (spine, thalamus)}
     built = []
     monkeypatch.setattr(build_zip, "build_wheel", _fake_build_wheel(built))
-    _fake_locks(monkeypatch)
+    _fake_uv_steps(monkeypatch)
     assert _main(tmp_path, spine, thalamus) == 0, capsys.readouterr().err
     out = tmp_path / "out"
     assert capsys.readouterr().out == f"{out / ZIP}\n"
@@ -1016,3 +1051,127 @@ def test_shared_static_files_must_be_equal(tmp_path, capsys, uv_calls, build_tem
     assert uv_calls == []
     assert list(build_temp.iterdir()) == []
     assert not (tmp_path / "out").exists()
+
+
+def test_equal_connection_keys_pass():
+    build_zip.check_connection_keys(KEYS, {"wikis": list(reversed(KEYS["wikis"])),
+                                           "hindsight": KEYS["hindsight"]})
+
+
+@pytest.mark.parametrize("thalamus,spine_sinks,expected", [
+    ({"wikis": ["branch", "web_url", "description"], "hindsight": KEYS["hindsight"]},
+     KEYS["hindsight sinks"],
+     "([wikis.*]: only Spine takes forge; only Thalamus takes description)"),
+    ({"wikis": KEYS["wikis"], "hindsight": ["token_env", "token_file", "url"]},
+     KEYS["hindsight sinks"],
+     "([hindsight.*]: only Thalamus takes token_file)"),
+    ({"wikis": KEYS["wikis"], "hindsight": KEYS["hindsight"]}, ["hindsight", "timeout"],
+     "(Spine's Hindsight sinks no longer take bank, which Thalamus reads from Spine's "
+     "[sinks.*])"),
+    ({"wikis": KEYS["wikis"], "hindsight": ["url"]}, ["timeout"],
+     "([hindsight.*]: only Spine takes token_env | Spine's Hindsight sinks no longer take "
+     "hindsight, bank, which Thalamus reads from Spine's [sinks.*])"),
+])
+def test_connection_keys_must_agree(thalamus, spine_sinks, expected):
+    spine = dict(KEYS, **{"hindsight sinks": spine_sinks})
+    with pytest.raises(ValueError) as exc:
+        build_zip.check_connection_keys(spine, thalamus)
+    assert str(exc.value) == (f"Spine and Thalamus no longer read the same blocks {expected}; "
+                              "change the side that is behind and commit it")
+
+
+def _no_build(log: Path) -> bool:
+    return not any(line.split("|")[1].startswith("build")
+                   for line in log.read_text(encoding="utf-8").splitlines())
+
+
+@posix_only
+def test_differing_connection_keys_stop_before_building(tmp_path, monkeypatch, capsys,
+                                                        build_temp):
+    spine, thalamus = _checkouts(tmp_path)
+    log = _use_stub(tmp_path, monkeypatch)
+    monkeypatch.setenv("THALAMUS_KEYS", json.dumps(dict(KEYS, wikis=["branch", "web_url"])))
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    assert captured.err == ("build_zip.py: Spine and Thalamus no longer read the same blocks "
+                            "([wikis.*]: only Spine takes forge); change the side that is "
+                            "behind and commit it\n")
+    assert captured.out == ""
+    assert _no_build(log)
+    # The exports and the environments the parts were asked in are gone.
+    assert list(build_temp.iterdir()) == []
+    assert not (tmp_path / "out").exists()
+
+
+@posix_only
+@pytest.mark.parametrize("failing", ["sync", "run"])
+def test_a_failed_question_for_the_keys_stops_before_building(tmp_path, monkeypatch, capsys,
+                                                              build_temp, failing):
+    spine, thalamus = _checkouts(tmp_path)
+    _stub_uv(tmp_path / "stubs", 'case "$1" in lock|export|sync|run) ;; *) exit 99 ;; esac\n'
+                                 f'if [ "$1" = {failing} ]; then\n'
+                                 '  echo "ModuleNotFoundError: No module named spine.config" >&2\n'
+                                 "  exit 1\nfi\n")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:{_git_only(tmp_path / 'git only')}:"
+                               "/usr/bin:/bin")
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    assert captured.err.splitlines()[-1] == (
+        f"build_zip.py: asking Spine (exported from {spine}) for the keys it takes failed "
+        "(uv run: rc 1, its output is above)")
+    assert captured.out == ""
+    assert list(build_temp.iterdir()) == []
+    assert not (tmp_path / "out").exists()
+
+
+@posix_only
+def test_an_answer_without_keys_stops_before_building(tmp_path, monkeypatch, capsys,
+                                                      build_temp):
+    spine, thalamus = _checkouts(tmp_path)
+    log = _use_stub(tmp_path, monkeypatch)
+    monkeypatch.setenv("THALAMUS_KEYS", "loading plugins...")
+    assert _main(tmp_path, spine, thalamus) == 2
+    captured = capsys.readouterr()
+    assert captured.err == (f"build_zip.py: asking Thalamus (exported from {thalamus}) for the "
+                            "keys it takes: it printed no keys but b'loading plugins...\\n'\n")
+    assert _no_build(log)
+    assert list(build_temp.iterdir()) == []
+
+
+# Stand-ins for the modules connection_keys imports: Spine's config (flat layout) and
+# Thalamus' connection models (src layout; model_fields as pydantic's, without pydantic).
+_FAKE_SPINE_CONFIG = """\
+WIKI_CONNECTION_KEYS = frozenset({"web_url", "forge"})
+HINDSIGHT_CONNECTION_KEYS = frozenset({"url"})
+SINK_PROVIDER_KEYS = {"hindsight": frozenset({"hindsight", "bank"}), "radar": frozenset()}
+"""
+_FAKE_THALAMUS_CONNECTIONS = """\
+class WikiConnection:
+    model_fields = {"web_url": None, "forge": None, "branch": None}
+
+
+class HindsightConnection:
+    model_fields = {"url": None}
+"""
+
+
+@_needs_uv
+@pytest.mark.parametrize("name,module,source", [
+    ("spine", "spine/config.py", _FAKE_SPINE_CONFIG),
+    ("thalamus", "src/thalamus/core/connections.py", _FAKE_THALAMUS_CONNECTIONS)])
+def test_connection_keys_with_the_real_uv(tmp_path, monkeypatch, name, module, source):
+    project = _real_project(tmp_path / "project", monkeypatch)
+    for package in Path(module).parents[:-1]:
+        (project / package).mkdir(parents=True, exist_ok=True)
+        if package.name != "src":
+            (project / package / "__init__.py").write_text("", encoding="utf-8")
+    (project / module).write_text(source, encoding="utf-8")
+    before = sorted(p.relative_to(project) for p in project.rglob("*"))
+    keys = build_zip.connection_keys(project, name, tmp_path / "venv")
+    expected = {"spine": {"wikis": ["forge", "web_url"], "hindsight": ["url"],
+                          "hindsight sinks": ["bank", "hindsight"]},
+                "thalamus": {"wikis": ["branch", "forge", "web_url"], "hindsight": ["url"]}}
+    assert keys == expected[name]
+    # Nothing written into the export (no .venv, no __pycache__ of the probe's imports).
+    assert sorted(p.relative_to(project) for p in project.rglob("*")) == before
+    assert (tmp_path / "venv").is_dir()
