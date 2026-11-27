@@ -48,22 +48,32 @@ Nachtmodus.
 
 ## Dateien
 
-`icon/day/day_icons.py` erzeugt die vier SVGs daneben, `<teil>-day.svg` (Minze) für `spine`,
-`thalamus`, `drthimble`, `colliculus`. Wie bei den gemalten Logos liegt nur Minze im Repo; Violett
-macht `python3 icon/day/day_icons.py OUT_DIR violet`, wenn es gebraucht wird.
+Jeder Teil erzeugt sein Tag-Icon selbst, neben seinem gemalten Logo, mit
+`<teil>_day.py [OUT [violet]]`:
+
+- **Spine** (knowledge-pipeline): `icon/spine_day.py` schreibt `spine_app/web/static/spine-day.svg`.
+- **Thalamus** (knowledge-proxy): `icon/thalamus_day.py` schreibt
+  `src/thalamus/interfaces/web/static/thalamus-day.svg`.
+- **Dr.Thimble** (hier): `icon/drthimble_day.py` schreibt `icon/drthimble-day.svg`.
+- **Colliculus** (hier, bis das Radar ein eigenes Repo hat): `icon/colliculus/colliculus_day.py`
+  schreibt `icon/colliculus/colliculus-day.svg`.
+
+Die Regeln oben (Kachel, Grau, Linienstärke, Farben) stehen in jedem der vier Skripte selbst. Wie bei
+den gemalten Logos liegt nur Minze im Repo; Violett macht `<teil>_day.py OUT violet`, wenn es
+gebraucht wird.
 
 ## Eingebaut
 
 - **App-Icon:** `icon/build_icons.py` baut `drthimble.icns`/`drthimble.ico` aus
-  `icon/day/drthimble-day.svg`. Die `.icns` hat wieder die 1024-px-Stufe: Das Tag-Icon hat keine
+  `icon/drthimble-day.svg`. Die `.icns` hat wieder die 1024-px-Stufe: Das Tag-Icon hat keine
   Körnung und bleibt klein.
 - **Oberflächen:** Spine und Thalamus zeigen in der Seitenleiste und als Tab-Icon je nach Modus
   des Systems (`prefers-color-scheme`) das Tag-Icon (hell) oder das gemalte Logo (dunkel). Die
   Seitenleiste nimmt dafür ein `<picture>`. Das Tab-Icon ist ein eigenes SVG mit beiden Icons
   (`spine-favicon.svg`, `thalamus-favicon.svg`), das per `@media` selbst umschaltet, denn Chrome
   beachtet `media` an `<link rel="icon">` nicht. Das `.ico` für Browser ohne SVG-Favicon ist das
-  Tag-Icon. Beides baut `icon/build_app_icons.py` im jeweiligen Repo. Das Tag-Icon liegt dort als
-  Kopie in `static/` (`spine-day.svg`, `thalamus-day.svg`). `base.css`, in beiden gleich, nimmt dem Tag-Icon den
+  Tag-Icon. Beides baut `icon/build_app_icons.py` im jeweiligen Repo, aus dem Tag-Icon in `static/`
+  (`spine-day.svg`, `thalamus-day.svg`), das `icon/<teil>_day.py` dort erzeugt. `base.css`, in beiden gleich, nimmt dem Tag-Icon den
   Schatten und vergrößert es (`--logo-scale:1.2`), bis seine Kachel so groß ist wie das gemalte
   Logo.
 
