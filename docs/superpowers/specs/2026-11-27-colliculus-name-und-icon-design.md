@@ -1,6 +1,6 @@
-# Name und Icon des News-Radars: Colliculus (Entwurf)
+# Name und Icon des News-Radars: Colliculus
 
-Status: **Name gewählt (2026-11-27), Icon im Entwurf.** Gebraucht wird beides erst, wenn das
+Status: **Name und Icon gewählt (2026-11-27): Colliculus, Variante B.** Gebraucht wird beides erst, wenn das
 News-Radar (Repo `radar`, V3) eine App bekommt und ins Paket Dr.Thimble kommt.
 
 ## Warum dieser Name
@@ -50,10 +50,11 @@ Stil wie die Geschwister (`icon/drthimble_logo.py`, Spines `spine_logo.py`, Thal
 und `brush`), Leuchten in Minze (Standard) oder Violett (405 nm).
 
 - **Variante A:** kleineres Auge, Nerv in einem Bogen, ein runder Knoten.
-- **Variante B:** größeres Auge, Nerv in einer S-Kurve, der Knoten als die vier kleinen Hügel
-  (Corpora quadrigemina).
+- **Variante B, gewählt (vom Nutzer):** größeres Auge, Nerv in einer S-Kurve, der Knoten als die
+  vier kleinen Hügel (Corpora quadrigemina). Das große Auge liest sich klein besser. Die Hügel
+  sieht man nur in der großen Fassung, als Detail bleiben sie trotzdem.
 
 Dateien in `icon/colliculus/`: der Generator `colliculus_logo.py`, die vier SVGs und
 `colliculus-entwuerfe.png` (alle Varianten in 256, 64 und 32 px, dazu die Familie im Vergleich).
-Die Entwürfe liegen vorläufig hier. Wenn das Radar seine App bekommt, ziehen sie in dessen Repo
-um, und die Wahl zwischen A und B wird dann getroffen.
+Die Dateien liegen vorläufig hier. Wenn das Radar seine App bekommt, ziehen sie in dessen Repo um
+(dort genügt Variante B).
