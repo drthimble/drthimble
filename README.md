@@ -1,6 +1,4 @@
-<img src="icon/drthimble-logo.svg" alt="Dr.Thimble logo" width="96">
-
-# Dr.Thimble
+# <img src="icon/day/drthimble-day.svg" alt="" width="72" align="absmiddle"> Dr.Thimble
 
 Dr.Thimble, Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, installs two programs in
 one go, for colleagues on macOS and Windows (and on Linux, without a shortcut):
