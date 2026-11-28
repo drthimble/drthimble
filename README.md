@@ -248,6 +248,22 @@ change to any of them on their side needs a change here:
 - **Spine starts Thalamus** with `thalamus app --include <spine.toml> --no-browser` (the switch
   **Start Thalamus with Spine**, `[app] thalamus`, and Thalamus' row in the card
   **Companion apps** on its overview); Spine's side of this is in its `docs/app.md`.
+- **Thalamus starts Spine** with `spine-app --config <spine.toml> --no-browser` (Spine's row in
+  the card **Companion apps** on Thalamus' overview, shown while `thalamus.toml` includes a
+  `spine.toml`); a start while Spine runs already starts no second app, opens nothing and ends
+  with rc 0. Thalamus never stops Spine. Thalamus' side of this is in its `docs/app.md`.
+- **Companion apps** (Spine, Thalamus, and later Colliculus) follow one rule on each other's
+  overview, one row per app:
+  - *installed*: its program lies in the folder of the app's own program (the uv tool bin
+    folder), else on PATH;
+  - *belongs here*: Spine through the `spine.toml` that Thalamus includes, Thalamus through
+    Spine's switch **Start Thalamus with Spine**; an app without a link in the config through
+    its default instance (called without `--config`);
+  - *running*: `<app> --url` ends with rc 0 and prints the start URL, rc 1 means not running;
+  - *start*: `<app> … --no-browser`, detached, blocking while the app runs, rc 0 also when it
+    runs already;
+  - *stop*: `<app> --quit`, for the installers; an app offers it for another only where that
+    other is not the base (Spine offers it for Thalamus, Thalamus not for Spine).
 - **Instance folders**, which the installers name and never touch: on macOS
   `~/Library/Application Support/spine` and `.../thalamus`, on Linux `$XDG_DATA_HOME/spine` and
   `.../thalamus` (or below `~/.local/share`), on Windows `%LOCALAPPDATA%\spine` and
