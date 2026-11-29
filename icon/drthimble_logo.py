@@ -2,8 +2,8 @@
 
 Dr. Thaddeus C. Thimble, the travelling wonder-doctor whose box of thinking
 parts holds Spine and Thalamus. Sister icon of Spine
-(knowledge-pipeline/icon/spine_logo.py) and Thalamus
-(knowledge-proxy/icon/thalamus_logo.py): same 64-unit grid, bevelled edge,
+(spine/icon/spine_logo.py) and Thalamus
+(thalamus/icon/thalamus_logo.py): same 64-unit grid, bevelled edge,
 grain, vignette and mint or 405 nm violet glow.
 
 Painterly instead of exact: lumpy displaced silhouettes with heavy dark
