@@ -73,7 +73,7 @@ class Kit:
         sh gets (default: the absolute one), `cwd` its working folder."""
         full_env = {"HOME": str(self.home), "PATH": f"{self.stubs}:/usr/bin:/bin", **(env or {})}
         return subprocess.run(["/bin/sh", script or str(self.zipdir / "install.sh"), *args],
-                              env=full_env, cwd=cwd, capture_output=True, text=True, timeout=60)
+                              env=full_env, cwd=cwd, capture_output=True, text=True, timeout=60, check=False)
 
     def calls(self) -> list[str]:
         log = self.home / "calls.log"
@@ -228,7 +228,7 @@ def test_install_makes_an_app_bundle(kit):
     kit.wait_for_start()
     plist = kit.bundle / "Contents" / "Info.plist"
     lint = subprocess.run(["/usr/bin/plutil", "-lint", str(plist)], capture_output=True,
-                          text=True)
+                          text=True, check=False)
     assert lint.returncode == 0, lint.stdout + lint.stderr
 
     info = plistlib.loads(plist.read_bytes())
@@ -249,7 +249,7 @@ def test_install_makes_an_app_bundle(kit):
     assert info["LSArchitecturePriority"] == ["arm64", "x86_64"]
     strings = kit.bundle / "Contents" / "Resources" / "en.lproj" / "InfoPlist.strings"
     lint = subprocess.run(["/usr/bin/plutil", "-lint", str(strings)], capture_output=True,
-                          text=True)
+                          text=True, check=False)
     assert lint.returncode == 0, lint.stdout + lint.stderr
     assert 'CFBundleDisplayName = "Dr.Thimble";' in strings.read_text(encoding="utf-8")
     icon = kit.bundle / "Contents" / "Resources" / "drthimble.icns"

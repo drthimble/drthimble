@@ -8,3 +8,16 @@ requires-python = ">=3.14"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+# Long lines are deliberate in places (SVG path data in icon/, long messages); 120 covers the
+# code as written apart from a few such lines. Ruff's default rules do not check line length.
+line-length = 120
+target-version = "py314"
+src = [".", "tests"]
+
+[tool.ruff.lint]
+ignore = [
+    # dict(bg0=..., c0=...) for the icon palettes reads better than a literal with quoted keys.
+    "C408",
+]
