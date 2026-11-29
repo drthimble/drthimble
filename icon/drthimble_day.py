@@ -8,8 +8,8 @@ glows: thimble and top hat as one straight outline, one cross stroke the brim, o
 monocle a ring in colour. Mint (default) or violet (405 nm), like the night logo, but more
 saturated so that it carries on white.
 
-Sister icons, drawn by the same rules: Spine (knowledge-pipeline/icon/spine_day.py), Thalamus
-(knowledge-proxy/icon/thalamus_day.py) and Colliculus (icon/colliculus/colliculus_day.py).
+Sister icons, drawn by the same rules: Spine (spine/icon/spine_day.py), Thalamus
+(thalamus/icon/thalamus_day.py) and Colliculus (icon/colliculus/colliculus_day.py).
 
     python3 icon/drthimble_day.py                                   # icon/drthimble-day.svg (mint)
     python3 icon/drthimble_day.py drthimble-day-violet.svg violet   # the violet one

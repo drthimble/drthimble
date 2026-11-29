@@ -3,10 +3,10 @@
 Dr.Thimble, Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, installs two programs in
 one go, for colleagues on macOS and Windows (and on Linux, without a shortcut):
 
-- **[Spine](https://git.example.com/tcgoellnitz/knowledge-pipeline)** collects your chats with
+- **[Spine](https://git.example.com/tcgoellnitz/spine)** collects your chats with
   AI tools into one local log and passes them on to Hindsight memory banks and git wikis. Its
   local app runs all of it in the browser.
-- **[Thalamus](https://git.example.com/tcgoellnitz/knowledge-proxy)** is the MCP server for your
+- **[Thalamus](https://git.example.com/tcgoellnitz/thalamus)** is the MCP server for your
   agents' memory: it gives Claude Desktop and Claude Code access to those wikis and banks.
 
 Spine writes the wikis and banks, Thalamus lets agents read them; both read the same connection
@@ -123,8 +123,8 @@ in `README.txt`, in the installer's first line and as the version of the macOS s
 ## Building the zip
 
 ```bash
-python3 build_zip.py --spine ../knowledge-pipeline --thalamus ../knowledge-proxy   # dist/DrThimble-<build>.zip
-python3 build_zip.py --spine ../knowledge-pipeline --thalamus ../knowledge-proxy --out-dir DIR
+python3 build_zip.py --spine ../spine --thalamus ../thalamus   # dist/DrThimble-<build>.zip
+python3 build_zip.py --spine ../spine --thalamus ../thalamus --out-dir DIR
 ```
 
 `--spine` and `--thalamus` are both required: a git checkout of Spine and one of Thalamus, each
