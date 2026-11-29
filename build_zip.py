@@ -3,9 +3,9 @@
 Dr.Thimble is Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, Spine and Thalamus in one
 package. The zip holds one folder DrThimble-<build>/ with the wheel of Spine and the wheel of
 Thalamus, the versions of their dependencies each has locked (spine-constraints.txt,
-thalamus-constraints.txt), install.sh (macOS) with drthimble.icns (the icon of its app bundle),
-install.ps1 plus install.cmd (Windows) with drthimble.ico (the icon of its Start menu entry) and
-README.txt. The build is the local time of the run (26k26p07: 26.11.2026, 15:07); each wheel is
+thalamus-constraints.txt), install.sh (macOS) with drthimble.icns and drthimble-night.icns (the day and the night icon of
+its app bundle), install.ps1 plus install.cmd (Windows) with drthimble.ico and drthimble-night.ico
+(those of its Start menu entry) and README.txt. The build is the local time of the run (26k26p07: 26.11.2026, 15:07); each wheel is
 built from what is committed in its checkout (--spine, --thalamus), its release stamped with the
 build (2.0.0rc1+26k26p07), and its constraints are exported from the uv.lock committed with it.
 
@@ -70,7 +70,7 @@ _SCRIPTS = [
     ("README.txt", b"\n", 0o644),
 ]
 # Binary files, copied as they are.
-_BINARIES = ["drthimble.icns", "drthimble.ico"]
+_BINARIES = ["drthimble.icns", "drthimble.ico", "drthimble-night.icns", "drthimble-night.ico"]
 # What each wheel must declare, by kind: install.sh and install.ps1 run the commands spine,
 # spine-app (a gui script, see the README's contract) and thalamus and install spine[app].
 _WHEEL_NEEDS = {

@@ -202,8 +202,8 @@ def test_ps1_makes_the_drthimble_shortcut_with_its_own_icon():
     assert "Spine.lnk" not in PS1.read_text(encoding="ascii")
     assert "function Get-AppIcon" not in code
     find_icon = _function_body("Find-Icon")
-    assert "Join-Path $PSScriptRoot 'drthimble.ico'" in find_icon
-    assert 'Die "drthimble.ico is missing in $PSScriptRoot (extract the whole zip)"' in find_icon
+    assert "Join-Path $PSScriptRoot $name" in find_icon
+    assert 'Die "$name is missing in $PSScriptRoot (extract the whole zip)"' in find_icon
     install = _function_body("Install-DrThimble")
     # Copied after the installs, then the shortcut points to the copy.
     made_at = install.index("New-Item -ItemType Directory -Force")
@@ -214,6 +214,23 @@ def test_ps1_makes_the_drthimble_shortcut_with_its_own_icon():
     shortcut = _function_body("New-Shortcut")
     assert ('$shortcut.Description = "Dr.Thimble ($fullName): opens Spine in the browser"'
             ) in shortcut
+
+
+def test_ps1_icon_day_or_night_and_an_update_keeps_it():
+    text = PS1.read_text(encoding="ascii")
+    assert "param([string]$Icon, [switch]$Uninstall, [switch]$Help)" in text
+    assert "$Icon -notin 'day', 'night'" in text
+    names = _function_body("Get-IconName")
+    assert "'drthimble-night.ico'" in names and "'drthimble.ico'" in names
+    # Without -Icon, the icon folder tells which one the last install chose.
+    choice = _function_body("Resolve-IconChoice")
+    assert "Join-Path (Get-IconDir) 'drthimble-night.ico'" in choice
+    install = _function_body("Install-DrThimble")
+    # Only the chosen icon stays in the icon folder, so the choice is read back right.
+    removed_at = install.index("Remove-Item -LiteralPath $path -Force")
+    assert removed_at < install.index("Copy-Item -LiteralPath $icon ")
+    assert "install.cmd -Icon night switches" in install
+    assert "install.cmd -Icon day switches" in install
 
 
 def test_ps1_checks_the_icon_before_anything_changes():
@@ -310,10 +327,12 @@ def test_ps1_argument_errors_and_help(tmp_path):
         return subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-File", str(PS1),
                                *args], cwd=tmp_path, capture_output=True, text=True, timeout=60)
 
-    for args in (["-Bogus"], ["extra"], ["-Uninstall", "-Help"]):
+    for args in (["-Bogus"], ["extra"], ["-Uninstall", "-Help"], ["-Icon", "dusk"],
+                 ["-Icon", "night", "-Uninstall"]):
         out = run(*args)
         assert out.returncode == 2, (args, out.stdout, out.stderr)
         assert "install.ps1: " in out.stderr
     help_ = run("-Help")
     assert help_.returncode == 0, help_.stderr
     assert "-Uninstall" in help_.stdout
+    assert "-Icon day|night" in help_.stdout

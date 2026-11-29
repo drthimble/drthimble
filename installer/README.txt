@@ -35,6 +35,10 @@ or Spotlight; it opens Spine.
 
 Windows: double-click install.cmd. Then start DrThimble from the Start menu;
 it opens Spine.
+
+The shortcut gets the light day icon. For the painted night logo instead,
+run sh install.sh --icon night (macOS) or install.cmd -Icon night in a
+Command Prompt (Windows); day switches back. Updates keep the icon you chose.
 If Windows says it protected your PC, click More info, then Run anyway.
 If a company policy refuses to run the script, ask your IT.
 

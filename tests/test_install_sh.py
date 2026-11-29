@@ -18,6 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "installer" / "install.sh"
 ICNS = ROOT / "installer" / "drthimble.icns"
+NIGHT_ICNS = ROOT / "installer" / "drthimble-night.icns"
 # The build number of the zip, which build_zip.py fills into the script (the kit does the
 # same) and stamps into both wheels as their local version.
 BUILD = "26k26p07"
@@ -106,6 +107,7 @@ def kit(tmp_path) -> Kit:
     (zipdir / "install.sh").write_bytes(
         SCRIPT.read_bytes().replace(b"{build}", BUILD.encode("ascii")))
     shutil.copy(ICNS, zipdir / "drthimble.icns")
+    shutil.copy(NIGHT_ICNS, zipdir / "drthimble-night.icns")
     (zipdir / WHEEL).write_bytes(b"")
     (zipdir / THALAMUS_WHEEL).write_bytes(b"")
     for name in CONSTRAINTS:
@@ -288,6 +290,63 @@ def test_a_missing_icon_stops_before_anything_changes(kit):
     assert "drthimble.icns is missing" in out.stderr
     assert kit.calls() == ["uv tool dir --bin"]
     assert not kit.bundle.exists()
+
+
+def _bundle_icon(kit: Kit) -> str:
+    """The icon the bundle names (CFBundleIconFile); its .icns must lie in Resources."""
+    with (kit.bundle / "Contents" / "Info.plist").open("rb") as f:
+        name = plistlib.load(f)["CFBundleIconFile"]
+    icons = sorted(p.name for p in (kit.bundle / "Contents" / "Resources").glob("*.icns"))
+    assert icons == [f"{name}.icns"]
+    return name
+
+
+@darwin_only
+def test_icon_night_makes_the_bundle_with_the_painted_logo(kit):
+    out = kit.run("--icon", "night")
+    assert out.returncode == 0, out.stderr
+    kit.wait_for_start()
+    assert _bundle_icon(kit) == "drthimble-night"
+    icon = kit.bundle / "Contents" / "Resources" / "drthimble-night.icns"
+    assert icon.read_bytes() == NIGHT_ICNS.read_bytes()
+    assert "icon: night" in out.stdout
+    assert "--icon day" in out.stdout
+
+
+@darwin_only
+def test_an_update_keeps_the_icon_chosen_last(kit):
+    assert kit.run("--icon", "night").returncode == 0
+    kit.wait_for_start()
+    kit.forget_calls()
+    out = kit.run()
+    assert out.returncode == 0, out.stderr
+    kit.wait_for_start()
+    assert _bundle_icon(kit) == "drthimble-night"
+    kit.forget_calls()
+    out = kit.run("--icon", "day")
+    assert out.returncode == 0, out.stderr
+    kit.wait_for_start()
+    assert _bundle_icon(kit) == "drthimble"
+    assert "icon: day; sh install.sh --icon night" in out.stdout
+
+
+@darwin_only
+def test_a_missing_night_icon_stops_before_anything_changes(kit):
+    (kit.zipdir / "drthimble-night.icns").unlink()
+    out = kit.run("--icon", "night")
+    assert out.returncode == 1
+    assert "drthimble-night.icns is missing" in out.stderr
+    assert kit.calls() == ["uv tool dir --bin"]
+    assert not kit.bundle.exists()
+
+
+@pytest.mark.parametrize("args", [["--icon"], ["--icon", "dusk"], ["--icon", "night", "x"],
+                                  ["--uninstall", "night"]])
+def test_a_wrong_icon_argument_is_an_error(kit, args):
+    out = kit.run(*args)
+    assert out.returncode == 2
+    assert "usage:" in out.stderr
+    assert kit.calls() == []
 
 
 def test_a_bin_folder_the_shortcut_cannot_name_stops_before_anything_changes(kit):
@@ -489,6 +548,7 @@ def test_help_prints_the_usage(kit):
     assert out.returncode == 0
     assert out.stdout.splitlines()[0] == f"Dr.Thimble build {BUILD}: installs Spine and Thalamus."
     assert "--uninstall" in out.stdout
+    assert "--icon day|night" in out.stdout
     assert kit.calls() == []
 
 
