@@ -316,7 +316,7 @@ def test_ps1_parses():
                "if ($errors) { $errors | ForEach-Object { $_.ToString() }; exit 1 }")
     out = subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", command],
                          env={**os.environ, "DRTHIMBLE_PS1": str(PS1)}, capture_output=True,
-                         text=True, timeout=60)
+                         text=True, timeout=60, check=False)
     assert out.returncode == 0, out.stdout + out.stderr
 
 
@@ -325,7 +325,8 @@ def test_ps1_argument_errors_and_help(tmp_path):
     # The argument check comes before anything else, so these runs touch nothing.
     def run(*args: str) -> subprocess.CompletedProcess:
         return subprocess.run(["pwsh", "-NoProfile", "-NonInteractive", "-File", str(PS1),
-                               *args], cwd=tmp_path, capture_output=True, text=True, timeout=60)
+                               *args], cwd=tmp_path, capture_output=True, text=True, timeout=60,
+                              check=False)
 
     for args in (["-Bogus"], ["extra"], ["-Uninstall", "-Help"], ["-Icon", "dusk"],
                  ["-Icon", "night", "-Uninstall"]):
