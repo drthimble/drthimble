@@ -86,15 +86,15 @@ _STATIC_DIRS = {"spine": "spine_app/web/static", "thalamus": "src/thalamus/inter
 # [hindsight.*] of one file; Thalamus also reads hindsight and bank from Spine's Hindsight sinks
 # (its --include of spine.toml).
 _KEY_PROBES = {
-    "spine": (".", "from spine.config import (HINDSIGHT_CONNECTION_KEYS, SINK_PROVIDER_KEYS,\n"
-                   "                          WIKI_CONNECTION_KEYS)\n"
-                   "keys = {'wikis': WIKI_CONNECTION_KEYS,\n"
-                   "        'hindsight': HINDSIGHT_CONNECTION_KEYS,\n"
-                   "        'hindsight sinks': SINK_PROVIDER_KEYS['hindsight']}\n"),
-    "thalamus": ("src", "from thalamus.core.connections import (HindsightConnection,\n"
-                        "                                     WikiConnection)\n"
-                        "keys = {'wikis': WikiConnection.model_fields,\n"
-                        "        'hindsight': HindsightConnection.model_fields}\n"),
+    "spine": (".", ("from spine.config import (HINDSIGHT_CONNECTION_KEYS, SINK_PROVIDER_KEYS,\n"
+                    "                          WIKI_CONNECTION_KEYS)\n"
+                    "keys = {'wikis': WIKI_CONNECTION_KEYS,\n"
+                    "        'hindsight': HINDSIGHT_CONNECTION_KEYS,\n"
+                    "        'hindsight sinks': SINK_PROVIDER_KEYS['hindsight']}\n")),
+    "thalamus": ("src", ("from thalamus.core.connections import (HindsightConnection,\n"
+                         "                                     WikiConnection)\n"
+                         "keys = {'wikis': WikiConnection.model_fields,\n"
+                         "        'hindsight': HindsightConnection.model_fields}\n")),
 }
 _CONNECTION_BLOCKS = ["wikis", "hindsight"]
 _SINK_KEYS_THALAMUS_READS = ["hindsight", "bank"]
@@ -115,7 +115,7 @@ def _git(checkout: Path, *args: str) -> bytes:
     locks: git status would otherwise refresh the index of a checkout someone works in."""
     try:
         done = subprocess.run(["git", "--no-optional-locks", "-C", str(checkout), *args],
-                              capture_output=True)
+                              capture_output=True, check=False)
     except FileNotFoundError:
         raise RuntimeError("git is missing; install it and run this again") from None
     if done.returncode != 0:

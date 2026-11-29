@@ -853,7 +853,7 @@ def test_the_script_runs_under_the_system_python():
     # On a Mac, python3 may be /usr/bin/python3, which is 3.9: PEP 604 annotations would fail at
     # import there, and there is no tomllib.
     out = subprocess.run(["/usr/bin/python3", "-I", str(ROOT / "build_zip.py"), "--help"],
-                         capture_output=True, text=True, timeout=60)
+                         capture_output=True, text=True, timeout=60, check=False)
     assert out.returncode == 0, out.stderr
     assert "--out-dir" in out.stdout
     assert "--spine" in out.stdout
@@ -1112,11 +1112,11 @@ def test_equal_connection_keys_pass():
      KEYS["hindsight sinks"],
      "([hindsight.*]: only Thalamus takes token_file)"),
     ({"wikis": KEYS["wikis"], "hindsight": KEYS["hindsight"]}, ["hindsight", "timeout"],
-     "(Spine's Hindsight sinks no longer take bank, which Thalamus reads from Spine's "
-     "[sinks.*])"),
+     ("(Spine's Hindsight sinks no longer take bank, which Thalamus reads from Spine's "
+      "[sinks.*])")),
     ({"wikis": KEYS["wikis"], "hindsight": ["url"]}, ["timeout"],
-     "([hindsight.*]: only Spine takes token_env | Spine's Hindsight sinks no longer take "
-     "hindsight, bank, which Thalamus reads from Spine's [sinks.*])"),
+     ("([hindsight.*]: only Spine takes token_env | Spine's Hindsight sinks no longer take "
+      "hindsight, bank, which Thalamus reads from Spine's [sinks.*])")),
 ])
 def test_connection_keys_must_agree(thalamus, spine_sinks, expected):
     spine = dict(KEYS, **{"hindsight sinks": spine_sinks})
