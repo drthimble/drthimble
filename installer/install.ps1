@@ -3,17 +3,17 @@
 # entry DrThimble starts Spine's app. The wheel of Thalamus next to it goes into an environment of
 # its own as well, without an entry.
 # Start it with a double-click on install.cmd (next to this file), which runs
-#   powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 [-Uninstall | -Help]
+#   powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 [-Icon day|night | -Uninstall | -Help]
 #
 # This file must stay ASCII: Windows PowerShell 5.1 reads a script without BOM in the ANSI code
 # page, so any other character would be garbled or break the parse.
 #
-# Arguments: no [CmdletBinding()] on purpose. In a script without it, PowerShell binds -Uninstall
-# and -Help (also by an unambiguous prefix, e.g. -Un) and puts every other argument into $args,
+# Arguments: no [CmdletBinding()] on purpose. In a script without it, PowerShell binds -Icon,
+# -Uninstall and -Help (also by an unambiguous prefix, e.g. -Un) and puts every other argument into $args,
 # an unknown -Name as well as a positional one; the check below turns them into exit code 2 with
 # a message. With [CmdletBinding()] PowerShell would reject them itself, with its own message
 # and exit code 1.
-param([switch]$Uninstall, [switch]$Help)
+param([string]$Icon, [switch]$Uninstall, [switch]$Help)
 
 $ErrorActionPreference = 'Stop'
 
@@ -28,8 +28,8 @@ function Show-Usage {
     "Dr.Thimble build $($drthimbleBuild): installs Spine and Thalamus."
     ''
     @'
-usage: install.cmd [-Uninstall | -Help]
-   or: powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 [-Uninstall | -Help]
+usage: install.cmd [-Icon day|night | -Uninstall | -Help]
+   or: powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 [-Icon day|night | -Uninstall | -Help]
 
 Without an argument, installs Spine and Thalamus from the wheels next to this script, or
 updates them: quits a running Spine and Thalamus, installs both wheels with uv (fetching uv
@@ -38,6 +38,9 @@ once. Thalamus runs when it is switched on in Spine's settings, or by hand with
 thalamus app --include <spine.toml>; after that (or once the switch has been on),
 thalamus app is enough.
 
+  -Icon day|night  the icon of the Start menu entry: day is the light icon, night the painted
+              logo. An app icon does not change with the system's mode, so pick one; an
+              update keeps the one chosen last, without -Icon a first install takes day
   -Uninstall  quits Spine and Thalamus and removes both and the Start menu entry DrThimble with
               its icon; the instance folders with your data and uv itself stay
   -Help       shows this text
@@ -165,11 +168,29 @@ function Find-ThalamusWheel {
     Find-OneWheel 'thalamus'
 }
 
-# Dr.Thimble's icon next to this script, checked before anything changes, like the wheels.
-function Find-Icon {
-    $icon = Join-Path $PSScriptRoot 'drthimble.ico'
+# The icon of the Start menu entry, day or night: -Icon decides; without it, an update keeps the
+# icon it has (the icon folder then holds drthimble-night.ico for the night one), else day.
+function Resolve-IconChoice([string]$Choice) {
+    if ($Choice) {
+        return $Choice
+    }
+    if (Test-Path -LiteralPath (Join-Path (Get-IconDir) 'drthimble-night.ico') -PathType Leaf) {
+        return 'night'
+    }
+    'day'
+}
+
+# The file name of the icon $Choice (day or night).
+function Get-IconName([string]$Choice) {
+    if ($Choice -eq 'night') { 'drthimble-night.ico' } else { 'drthimble.ico' }
+}
+
+# Dr.Thimble's icon $Choice next to this script, checked before anything changes, like the wheels.
+function Find-Icon([string]$Choice) {
+    $name = Get-IconName $Choice
+    $icon = Join-Path $PSScriptRoot $name
     if (-not (Test-Path -LiteralPath $icon -PathType Leaf)) {
-        Die "drthimble.ico is missing in $PSScriptRoot (extract the whole zip)"
+        Die "$name is missing in $PSScriptRoot (extract the whole zip)"
     }
     $icon
 }
@@ -337,7 +358,7 @@ function Test-OnPath([string]$Folder) {
     return $false
 }
 
-function Install-DrThimble {
+function Install-DrThimble([string]$Choice) {
     Write-Greeting
     # Every check that can abort comes before anything changes.
     $wheel = Find-Wheel
@@ -346,7 +367,8 @@ function Install-DrThimble {
     $thalamusVersion = Get-WheelVersion $thalamusWheel
     $constraints = Get-Constraints 'spine'
     $thalamusConstraints = Get-Constraints 'thalamus'
-    $icon = Find-Icon
+    $iconChoice = Resolve-IconChoice $Choice
+    $icon = Find-Icon $iconChoice
     Assert-Git
     $lnk = Get-ShortcutPath
     $uv = Get-OrInstallUv
@@ -384,9 +406,16 @@ function Install-DrThimble {
     } finally {
         $env:UV_PYTHON_PREFERENCE = $savedPreference
     }
+    # Only the chosen icon stays in the icon folder: Resolve-IconChoice reads the choice from it.
     $iconDir = Get-IconDir
-    $iconCopy = Join-Path $iconDir 'drthimble.ico'
+    $iconCopy = Join-Path $iconDir (Get-IconName $iconChoice)
     $null = New-Item -ItemType Directory -Force -Path $iconDir
+    foreach ($other in 'drthimble.ico', 'drthimble-night.ico') {
+        $path = Join-Path $iconDir $other
+        if ($path -ne $iconCopy -and (Test-Path -LiteralPath $path)) {
+            Remove-Item -LiteralPath $path -Force
+        }
+    }
     Copy-Item -LiteralPath $icon -Destination $iconCopy -Force
     New-Shortcut $lnk $app $bin $iconCopy
 
@@ -395,6 +424,11 @@ function Install-DrThimble {
 
     Say "Spine $version and Thalamus $thalamusVersion are installed: the commands spine, spine-app and thalamus are in $bin"
     Say "shortcut: $lnk (start DrThimble from the Start menu; it opens Spine)"
+    if ($iconChoice -eq 'night') {
+        Say 'icon: night (the painted logo); install.cmd -Icon day switches to the light one'
+    } else {
+        Say 'icon: day; install.cmd -Icon night switches to the painted night logo'
+    }
     Say "your data stay in the instance folder $(Get-InstanceDir)"
     if (-not (Test-OnPath $bin)) {
         Say "$bin is not on your PATH: to use spine, spine-app and thalamus in a terminal, run `"$uv`" tool update-shell in a Command Prompt and open a new one"
@@ -435,8 +469,11 @@ function Uninstall-DrThimble {
 if ($args.Count -gt 0) {
     Exit-BadArguments "unknown argument: $($args -join ' ')"
 }
-if ($Uninstall -and $Help) {
-    Exit-BadArguments 'expected at most one of -Uninstall and -Help'
+if (@($Icon, $Uninstall, $Help | Where-Object { $_ }).Count -gt 1) {
+    Exit-BadArguments 'expected at most one of -Icon, -Uninstall and -Help'
+}
+if ($PSBoundParameters.ContainsKey('Icon') -and $Icon -notin 'day', 'night') {
+    Exit-BadArguments "-Icon takes day or night, not: $Icon"
 }
 if ($Help) {
     Show-Usage
@@ -446,7 +483,7 @@ try {
     if ($Uninstall) {
         Uninstall-DrThimble
     } else {
-        Install-DrThimble
+        Install-DrThimble $Icon.ToLowerInvariant()
     }
 } catch {
     # An unexpected failure (Start-Process, the icon, the shortcut, a file that cannot be

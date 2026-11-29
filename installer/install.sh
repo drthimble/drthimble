@@ -13,12 +13,14 @@ drthimble_build='{build}'
 uv_installer="https://astral.sh/uv/install.sh"
 full_name="Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 app_bundle="$HOME/Applications/DrThimble.app"
+# The icon the shortcut gets: day or night, from --icon; empty keeps the one it has (choose_icon).
+icon=""
 
 usage() {
     cat <<EOF
 Dr.Thimble build $drthimble_build: installs Spine and Thalamus.
 
-usage: sh install.sh [--uninstall | --help]
+usage: sh install.sh [--icon day|night | --uninstall | --help]
 
 Without an argument, installs Spine and Thalamus from the wheels next to this script, or
 updates them: quits a running Spine and Thalamus, installs both wheels with uv (fetching uv
@@ -27,6 +29,9 @@ Spine) and starts Spine once. Thalamus runs when it is switched on in Spine's se
 hand with thalamus app --include <spine.toml>; after that (or once the switch has been on),
 thalamus app is enough.
 
+  --icon day|night  the icon of the shortcut (macOS): day is the light icon, night the painted
+               logo. An app icon does not change with the system's mode, so pick one; an
+               update keeps the one chosen last, without --icon a first install takes day
   --uninstall  quits Spine and Thalamus and removes both and the shortcut DrThimble.app; the
                instance folders with your data and uv itself stay
   --help       shows this text
@@ -180,15 +185,32 @@ quit_thalamus() {
         say "Thalamus did not stop (thalamus app --quit: rc $thalamus_rc); going on"
 }
 
+# Sets icon (day or night) and icon_name, the name of its .icns without .icns: --icon decides;
+# without it, an existing bundle keeps its icon (its Info.plist names drthimble-night for the
+# night one), else day.
+choose_icon() {
+    if [ -z "$icon" ]; then
+        icon=day
+        if grep -q '<string>drthimble-night</string>' "$app_bundle/Contents/Info.plist" 2>/dev/null; then
+            icon=night
+        fi
+    fi
+    case $icon in
+        night) icon_name=drthimble-night ;;
+        *) icon_name=drthimble ;;
+    esac
+}
+
 # The bundle's program names $bin in double quotes: a folder that holds a quote, $, ` or \
-# would break it. The bundle's icon, drthimble.icns, lies next to this script (find_wheel sets
-# here). Both are checked before anything changes.
+# would break it. The bundle's icon, drthimble.icns or drthimble-night.icns, lies next to this
+# script (find_wheel sets here). Both are checked before anything changes.
 check_bundle() {
     case "$bin" in
         *[\"\$\`\\]*) die "cannot make the shortcut: the folder $bin holds a quote, \$, \` or \\" ;;
     esac
-    [ -f "$here/drthimble.icns" ] ||
-        die "cannot make the shortcut: drthimble.icns is missing in $here (extract the whole zip)"
+    choose_icon
+    [ -f "$here/$icon_name.icns" ] ||
+        die "cannot make the shortcut: $icon_name.icns is missing in $here (extract the whole zip)"
 }
 
 install_app() {
@@ -221,13 +243,14 @@ install_thalamus() {
 # keeps a short-lived Dock icon away. A program that is a script names no architecture: without
 # LSArchitecturePriority, a Mac with Apple Silicon and no Rosetta may ask to install Rosetta
 # first. The bundle is made here, so it carries no quarantine flag. Its icon is
-# Contents/Resources/drthimble.icns (CFBundleIconFile); Finder's Get Info shows the build as the
+# Contents/Resources/$icon_name.icns (CFBundleIconFile, see choose_icon); touching the bundle
+# afterwards tells Finder and the Dock to read it again. Finder's Get Info shows the build as the
 # version and the full name (CFBundleGetInfoString, NSHumanReadableCopyright).
 make_bundle() {
     rm -rf "$app_bundle"
     mkdir -p "$app_bundle/Contents/MacOS" "$app_bundle/Contents/Resources"
-    cp "$here/drthimble.icns" "$app_bundle/Contents/Resources/drthimble.icns" ||
-        die "could not copy drthimble.icns into $app_bundle"
+    cp "$here/$icon_name.icns" "$app_bundle/Contents/Resources/$icon_name.icns" ||
+        die "could not copy $icon_name.icns into $app_bundle"
     # Dr.Thimble cannot be the file name (no dot there), and macOS shows a display name only when
     # it is localized and its unlocalized value equals the file name; en is the fallback for all.
     mkdir -p "$app_bundle/Contents/Resources/en.lproj"
@@ -250,7 +273,7 @@ make_bundle() {
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleIconFile</key>
-    <string>drthimble</string>
+    <string>$icon_name</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -278,6 +301,7 @@ EOF
 "$bin/spine-app" </dev/null >/dev/null 2>&1 &
 EOF
     chmod 755 "$app_bundle/Contents/MacOS/DrThimble"
+    touch "$app_bundle"
 }
 
 # On macOS through the shortcut, with open: the first start is then a LaunchServices start like
@@ -323,6 +347,11 @@ run_install() {
     say "Spine $version and Thalamus $thalamus_version are installed: the commands spine, spine-app and thalamus are in $bin"
     if is_darwin; then
         say "shortcut: $app_bundle (start Dr.Thimble from there, Launchpad or Spotlight; it opens Spine)"
+        if [ "$icon" = night ]; then
+            say "icon: night (the painted logo); sh install.sh --icon day switches to the light one"
+        else
+            say "icon: day; sh install.sh --icon night switches to the painted night logo"
+        fi
     else
         say "no shortcut on this system: start it with spine-app"
     fi
@@ -364,7 +393,15 @@ case $# in
         case $1 in
             --uninstall) run_uninstall ;;
             --help | -h) usage ;;
+            --icon) printf '%s: --icon needs day or night\n' "$me" >&2; usage >&2; exit 2 ;;
             *) printf '%s: unknown argument: %s\n' "$me" "$1" >&2; usage >&2; exit 2 ;;
+        esac
+        ;;
+    2)
+        case $1:$2 in
+            --icon:day | --icon:night) icon=$2; run_install ;;
+            --icon:*) printf '%s: --icon takes day or night, not: %s\n' "$me" "$2" >&2; usage >&2; exit 2 ;;
+            *) printf '%s: expected at most one argument, got: %s\n' "$me" "$*" >&2; usage >&2; exit 2 ;;
         esac
         ;;
     *) printf '%s: expected at most one argument, got: %s\n' "$me" "$*" >&2; usage >&2; exit 2 ;;

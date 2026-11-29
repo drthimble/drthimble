@@ -66,7 +66,9 @@ gebraucht wird.
 
 - **App-Icon:** `icon/build_icons.py` baut `drthimble.icns`/`drthimble.ico` aus
   `icon/drthimble-day.svg`. Die `.icns` hat wieder die 1024-px-Stufe: Das Tag-Icon hat keine
-  Körnung und bleibt klein.
+  Körnung und bleibt klein. Daneben baut es `drthimble-night.icns`/`.ico` aus dem gemalten Logo
+  (ohne 1024 px). Der Installer nimmt das Tag-Icon, außer man wählt das Nacht-Icon
+  (`sh install.sh --icon night`, `install.cmd -Icon night`); ein Update behält die letzte Wahl.
 - **Oberflächen:** Spine und Thalamus zeigen in der Seitenleiste und als Tab-Icon je nach Modus
   des Systems (`prefers-color-scheme`) das Tag-Icon (hell) oder das gemalte Logo (dunkel). Die
   Seitenleiste nimmt dafür ein `<picture>`. Das Tab-Icon ist ein eigenes SVG mit beiden Icons

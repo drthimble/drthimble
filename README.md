@@ -28,8 +28,8 @@ that builds the zip colleagues install from.
 Colleagues install Dr.Thimble from `DrThimble-<build>.zip`. It holds one folder,
 `DrThimble-<build>/`, with Spine's wheel, the wheel of Thalamus, the versions of the packages
 each of them locked (`spine-constraints.txt`, `thalamus-constraints.txt`), `install.sh` with
-`drthimble.icns` (macOS), `install.cmd` and `install.ps1` with `drthimble.ico` (Windows) and a
-short `README.txt`. Extract the whole zip first.
+`drthimble.icns` and `drthimble-night.icns` (macOS), `install.cmd` and `install.ps1` with
+`drthimble.ico` and `drthimble-night.ico` (Windows) and a short `README.txt`. Extract the whole zip first.
 
 Install git once (the wikis are git repositories); the scripts check for it but do not install
 it:
@@ -60,8 +60,15 @@ Spine. From then on, start Dr.Thimble with that shortcut; it opens Spine.
 - **macOS:** the shortcut is `~/Applications/DrThimble.app` (shown as Dr.Thimble; also in
   Launchpad and Spotlight).
 - **Windows:** the shortcut is the Start menu entry `DrThimble` (`DrThimble.lnk`). Its icon is
-  copied to `%LOCALAPPDATA%\drthimble\drthimble.ico`, so the extracted folder may be deleted.
+  copied to `%LOCALAPPDATA%\drthimble\` (`drthimble.ico` or `drthimble-night.ico`), so the
+  extracted folder may be deleted.
 - **Linux:** `install.sh` makes no shortcut; start Spine with `spine-app`.
+
+The shortcut's icon is the light day icon unless you ask for the painted night logo:
+`sh install.sh --icon night` (macOS) or `install.cmd -Icon night` (Windows); `day` switches
+back. An app icon does not change with the system's mode, so it is one or the other. An update
+without the option keeps the icon chosen last (macOS reads it from the bundle's `Info.plist`,
+Windows from the icon folder), and the script's last lines name the icon and how to switch.
 
 Thalamus gets no shortcut and does not start: it runs when the switch **Start Thalamus with
 Spine** is on (Spine's settings page **Data & instance**), or by hand with
@@ -178,16 +185,19 @@ then build a new zip.
 
 ## Icons
 
-The icon of the shortcut is the day icon `icon/drthimble-day.svg` (mint): an app icon does
-not change with the system's mode, so it is the light one. `installer/drthimble.icns` (macOS) and
-`installer/drthimble.ico` (Windows) are built from it and committed:
+The icon of the shortcut is the day icon `icon/drthimble-day.svg` (mint), or on request
+(`--icon night`, `-Icon night`, see [Installing](#installing)) the painted night logo
+`icon/drthimble-logo.svg`: an app icon does not change with the system's mode.
+`installer/drthimble.icns` (macOS) and `installer/drthimble.ico` (Windows) are built from the day
+icon, `installer/drthimble-night.icns` and `installer/drthimble-night.ico` from the night logo
+(the night `.icns` without 1024 px: the logo's grain does not compress); all four are committed:
 
 ```bash
 python3 icon/build_icons.py
 ```
 
 It needs macOS (`iconutil`) and Google Chrome, which renders the SVG headless (`CHROME` names
-another Chrome binary). Run it again after changing the icon and commit both files.
+another Chrome binary). Run it again after changing an icon and commit the four files.
 
 Each part makes its own icons, next to each other: the day icon (light mode, a sign) and the
 painted night logo (dark mode). Spine's and Thalamus's are in their own repositories
