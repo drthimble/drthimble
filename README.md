@@ -1,12 +1,12 @@
 # <img src="icon/drthimble-day.svg" alt="" width="72" align="absmiddle"> Dr.Thimble
 
 Dr.Thimble, Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, installs two programs in
-one go, for colleagues on macOS and Windows (and on Linux, without a shortcut):
+one go, on macOS and Windows (and on Linux, without a shortcut):
 
-- **[Spine](https://git.example.com/tcgoellnitz/spine)** collects your chats with
+- **[Spine](https://github.com/ORG/spine)** collects your chats with
   AI tools into one local log and passes them on to Hindsight memory banks and git wikis. Its
   local app runs all of it in the browser.
-- **[Thalamus](https://git.example.com/tcgoellnitz/thalamus)** is the MCP server for your
+- **[Thalamus](https://github.com/ORG/thalamus)** is the MCP server for your
   agents' memory: it gives Claude Desktop and Claude Code access to those wikis and banks.
 
 Spine writes the wikis and banks, Thalamus lets agents read them; both read the same connection
@@ -14,9 +14,9 @@ blocks, and Spine can start Thalamus. Thalamus can also run alone, in a containe
 README). The news radar is to join them later.
 
 This repository holds no program of its own: it holds the installers, the icon and the script
-that builds the zip colleagues install from.
+that builds the zip users install from.
 
-- **Colleagues:** extract the zip, run `sh install.sh` (macOS, Linux) or double-click
+- **Users:** extract the zip, run `sh install.sh` (macOS, Linux) or double-click
   `install.cmd` (Windows), then start **Dr.Thimble**. See [Installing](#installing).
 - **Maintainers:** `python3 build_zip.py --spine PATH --thalamus PATH` builds the zip. See
   [Building the zip](#building-the-zip), [Versions](#versions), [Icons](#icons),
@@ -25,7 +25,7 @@ that builds the zip colleagues install from.
 
 ## Installing
 
-Colleagues install Dr.Thimble from `DrThimble-<build>.zip`. It holds one folder,
+Users install Dr.Thimble from `DrThimble-<build>.zip`. It holds one folder,
 `DrThimble-<build>/`, with Spine's wheel, the wheel of Thalamus, the versions of the packages
 each of them locked (`spine-constraints.txt`, `thalamus-constraints.txt`), `install.sh` with
 `drthimble.icns` and `drthimble-night.icns` (macOS), `install.cmd` and `install.ps1` with
@@ -201,8 +201,7 @@ another Chrome binary). Run it again after changing an icon and commit the four 
 
 Each part makes its own icons, next to each other: the day icon (light mode, a sign) and the
 painted night logo (dark mode). Spine's and Thalamus's are in their own repositories
-(`icon/spine_day.py`, `icon/thalamus_day.py`); the rules all four day icons follow are in
-`docs/superpowers/specs/2026-11-27-tag-icons-design.md`. Dr.Thimble's are in `icon/`:
+(`icon/spine_day.py`, `icon/thalamus_day.py`). Dr.Thimble's are in `icon/`:
 
 ```bash
 python3 icon/drthimble_day.py                                    # icon/drthimble-day.svg (mint)
@@ -237,7 +236,7 @@ change to any of them on their side needs a change here:
 - **Extra** `spine[app]`: Spine's wheel is installed with it, and its constraints are exported
   with it.
 - **Checked by `build_zip.py`** (see *Building the zip*), so that a change on one side stops the
-  build instead of a colleague's install:
+  build instead of a user's install:
   - the wheels declare the console scripts `spine` and `thalamus`, the gui script `spine-app`
     and Spine's extra `app`;
   - Spine's `WIKI_CONNECTION_KEYS` and `HINDSIGHT_CONNECTION_KEYS` (`spine.config`) equal the
@@ -292,3 +291,11 @@ page). The tests that run `install.ps1` need `pwsh` on `PATH` and are skipped wi
 Windows installer is built but not yet tried on Windows.
 
 This repository's first state came from Spine's repository at `da6a659`.
+
+## About this project
+
+Thalamus, Spine and Dr.Thimble are a private project by Thimo Göllnitz. Most of the code was
+written by AI coding agents (Claude Code), steered, reviewed and tested by me; the design
+documents behind that work are in `docs/superpowers/`, in German. Support is best effort: issues
+are welcome, but there are no guarantees on response times, and I do not take outside
+contributions for now. Licensed under the [Apache License 2.0](LICENSE).

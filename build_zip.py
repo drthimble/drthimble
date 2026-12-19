@@ -1,4 +1,4 @@
-"""Builds dist/DrThimble-<build>.zip, the zip that colleagues install Dr.Thimble from.
+"""Builds dist/DrThimble-<build>.zip, the zip that users install Dr.Thimble from.
 
 Dr.Thimble is Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, Spine and Thalamus in one
 package. The zip holds one folder DrThimble-<build>/ with the wheel of Spine and the wheel of
