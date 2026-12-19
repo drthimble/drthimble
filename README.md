@@ -216,7 +216,7 @@ python3 icon/drthimble_day.py drthimble-day-violet.svg violet    # violet, when 
 python3 icon/drthimble_logo.py drthimble-logo-violet.svg violet
 ```
 
-Colliculus, the news radar to come, has its two in `icon/colliculus/` until it gets a repository
+Colliculus, a part still to come, has its two in `icon/colliculus/` until it gets a repository
 of its own (`colliculus_day.py`, `colliculus_logo.py`, used the same way). Only the mint icons are
 kept as files; the violet ones are made when needed.
 

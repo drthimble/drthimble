@@ -10,7 +10,7 @@ and the nerve sags down to the knot, the four little hills in colour. Mint (defa
 
 Sister icons, drawn by the same rules: Spine (spine/icon/spine_day.py), Thalamus
 (thalamus/icon/thalamus_day.py) and Dr.Thimble (icon/drthimble_day.py). Both Colliculus
-icons move to the radar's repository when it gets its app.
+icons move to its own repository once it has one.
 
     python3 icon/colliculus/colliculus_day.py                            # colliculus-day.svg (mint)
     python3 icon/colliculus/colliculus_day.py colliculus-day-violet.svg violet
