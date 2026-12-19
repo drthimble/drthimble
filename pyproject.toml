@@ -5,8 +5,27 @@ name = "drthimble"
 version = "0"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
+readme = "README.md"
 description = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine: installs Spine and Thalamus"
 requires-python = ">=3.14"
+authors = [{ name = "Dr. Thimo-Christian Göllnitz" }]
+keywords = ["installer", "memory", "ai-chats", "mcp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Homepage = "https://github.com/drthimble/drthimble"
+Documentation = "https://github.com/drthimble/drthimble/tree/main/docs"
+Issues = "https://github.com/drthimble/drthimble/issues"
+Changelog = "https://github.com/drthimble/drthimble/blob/main/CHANGELOG.md"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
