@@ -3,6 +3,8 @@ name = "drthimble"
 # Only because uv wants a version in [project]. Dr.Thimble has none: each zip has a build
 # number, Spine and Thalamus have their releases (see README.md).
 version = "0"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 description = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine: installs Spine and Thalamus"
 requires-python = ">=3.14"
 
