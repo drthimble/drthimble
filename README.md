@@ -121,6 +121,12 @@ zip gets a **build number**.
   `26k26p07`. It always has eight characters and sorts as text in the order of time. Nothing to
   raise by hand: every run makes a new one.
 
+What fits together is not told by equal releases but by what `build_zip.py` checks (see
+[Building the zip](#building-the-zip)): the wiki format's `base`, the connection keys, the
+shared files. A fix in Spine raises only Spine's release; the next zip brings it with the same
+Thalamus as before. A published zip is named after its build (the tag `build-<build>` in this
+repository), and its entry in `CHANGELOG.md` names the releases it holds.
+
 The build is stamped into both wheels as a local version (`2.0.0rc1+26k26p07`). Spine and
 Thalamus show their release under their name; Spine shows the build as well, on the card
 **Instance** of its settings page **Data & instance**. The zip names the build in its file name,
@@ -155,10 +161,12 @@ folder. The checks that need no uv come first, so that uv does not run while one
   missing from the zip without a word. Unversioned files (`.idea/`, a stale `build/`) do not stop
   it and never get into the zip. A release without a `version`, or one that already carries a
   local version (`+`), stops it as well.
-- **Shared static files:** `static/base.css` and `static/htmx.min.js` are the same, byte for
-  byte, in both exports (Spine's `spine_app/web/static/`, Thalamus'
-  `src/thalamus/interfaces/web/static/`). When one is missing on a side or they differ, copy the
-  newer one over the other and commit it.
+- **Shared files:** what both apps serve alike is the same, byte for byte, in both exports
+  (below Spine's `spine_app/web/`, Thalamus' `src/thalamus/interfaces/web/`): `static/base.css`,
+  `static/htmx.min.js`, the two favicons `static/spine-favicon.svg` and
+  `static/thalamus-favicon.svg` (each app links the other with its icon) and the pages
+  `templates/locked.html` and `templates/bye.html`. When one is missing on a side or they
+  differ, copy the newer one over the other and commit it.
 - **Pinned installs:** both checkouts commit their `uv.lock` (Thalamus's container installs
   from it as well, with `uv sync --locked`). In each export the script checks with
   `uv lock --check` that the lock is up to date with that `pyproject.toml`, then exports the
@@ -175,6 +183,12 @@ folder. The checks that need no uv come first, so that uv does not run while one
   Hindsight sinks must still take `hindsight` and `bank` (`SINK_PROVIDER_KEYS`), which Thalamus
   reads from Spine's `[sinks.*]`. The message lists the keys only one side has. `uv sync` needs
   the network or a warm uv cache.
+- **Wiki format:** Spine renders the `wiki-schema.toml` it writes into a wiki, once for each of
+  its forges and once for a wiki without one (`render_wiki_schema`, `spine/wiki/pagefile.py`),
+  and Thalamus loads each of them with its own loader (`load_schema`,
+  `thalamus/sources/wiki/schema/model.py`), in the environments of the connection keys. Its
+  `base` is the version of the wiki format: a Spine that writes another `base` than Thalamus
+  reads stops the script, with Thalamus' reason and the forges it applies to.
 - **Wheels:** checked on each wheel as soon as it is built (`uv build`, in its export): Spine's
   must declare the console script `spine`, the gui script `spine-app` and the extra `app`,
   Thalamus' the console script `thalamus` (read from the `entry_points.txt` and `METADATA` in the
@@ -182,8 +196,11 @@ folder. The checks that need no uv come first, so that uv does not run while one
 
 Then the script puts both wheels and the constraints into the zip with the files of
 `installer/`, fills in the build and the releases (`{build}`, `{spine_version}` and
-`{thalamus_version}` in the scripts and `README.txt`; the releases without the build), sets the
-line endings of the scripts itself, and prints the zip's path.
+`{thalamus_version}` in the scripts and `README.txt`; the releases without the build) and the
+commits it was built from (`{spine_commit}`, `{thalamus_commit}` and `{drthimble_commit}` in
+`README.txt`; Dr.Thimble's own with "with uncommitted changes" when its checkout has some, or
+"unknown" outside a git checkout), sets the line endings of the scripts itself, and prints the
+zip's path.
 
 To update the dependencies of a part, run `uv lock --upgrade` (or
 `uv lock --upgrade-package NAME`) in that part's repository, run its suite, commit `uv.lock`,
@@ -249,8 +266,12 @@ change to any of them on their side needs a change here:
     fields of Thalamus' `WikiConnection` and `HindsightConnection`
     (`thalamus.core.connections`), and `SINK_PROVIDER_KEYS["hindsight"]` still holds
     `hindsight` and `bank`;
-  - `static/base.css` and `static/htmx.min.js` are byte-identical in `spine_app/web/static/`
-    and `src/thalamus/interfaces/web/static/`.
+  - Thalamus loads every `wiki-schema.toml` Spine renders
+    (`spine.wiki.pagefile.render_wiki_schema` for each of `spine.wiki.forges.FORGES` and for
+    none; `thalamus.sources.wiki.schema.model.load_schema`): both read the same `base`;
+  - `static/base.css`, `static/htmx.min.js`, `static/spine-favicon.svg`,
+    `static/thalamus-favicon.svg`, `templates/locked.html` and `templates/bye.html` are
+    byte-identical below `spine_app/web/` and `src/thalamus/interfaces/web/`.
 - **`uv.lock` committed** in both repositories and up to date with `pyproject.toml`
   (`uv lock --check`); the installs get exactly its versions. Thalamus's dependency groups (`dev`)
   stay out of the constraints.

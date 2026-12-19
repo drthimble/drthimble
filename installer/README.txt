@@ -59,3 +59,8 @@ them yourself if you no longer need them:
   Linux:    ~/.local/share/spine and .../thalamus (or $XDG_DATA_HOME)
 
 On Windows, installing Dr.Thimble is built but not tried yet.
+
+Built from these commits (name them when you ask about this build):
+  Spine      {spine_commit}
+  Thalamus   {thalamus_commit}
+  Dr.Thimble {drthimble_commit}

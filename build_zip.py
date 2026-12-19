@@ -77,10 +77,12 @@ _WHEEL_NEEDS = {
     "spine": {"console script": ["spine"], "gui script": ["spine-app"], "extra": ["app"]},
     "thalamus": {"console script": ["thalamus"], "gui script": [], "extra": []},
 }
-# The static files both apps serve (one look), byte for byte the same in both, and the folder
-# each checkout keeps them in.
-_SHARED_STATIC = ["base.css", "htmx.min.js"]
-_STATIC_DIRS = {"spine": "spine_app/web/static", "thalamus": "src/thalamus/interfaces/web/static"}
+# The files both apps serve (one look: the style, htmx, each other's favicon for the companion
+# links, the pages of a locked and of a stopped app), byte for byte the same in both, by their
+# path in the web folder each checkout keeps them in.
+_SHARED_FILES = ["static/base.css", "static/htmx.min.js", "static/spine-favicon.svg",
+                 "static/thalamus-favicon.svg", "templates/locked.html", "templates/bye.html"]
+_WEB_DIRS = {"spine": "spine_app/web", "thalamus": "src/thalamus/interfaces/web"}
 # How each part is asked for the keys it takes: (folder of its packages in the checkout, code
 # that prints them as JSON, {block: sorted keys}). Both read the connection blocks [wikis.*] and
 # [hindsight.*] of one file; Thalamus also reads hindsight and bank from Spine's Hindsight sinks
@@ -98,6 +100,25 @@ _KEY_PROBES = {
 }
 _CONNECTION_BLOCKS = ["wikis", "hindsight"]
 _SINK_KEYS_THALAMUS_READS = ["hindsight", "bank"]
+# The wiki format: Spine writes wiki-schema.toml into each wiki it keeps (rendered per forge, whose
+# anchor rule it names) and Thalamus' wiki check reads it. Spine is asked for its renderings
+# ({forge, or "no forge": text}), Thalamus to load each of them ({forge: why it refuses it}).
+_SPINE_WIKI_PROBE = ("from spine.wiki.forges import FORGES\n"
+                     "from spine.wiki.pagefile import render_wiki_schema\n"
+                     "answer = {forge or 'no forge': render_wiki_schema(forge)\n"
+                     "          for forge in [None, *sorted(FORGES)]}\n")
+_THALAMUS_WIKI_PROBE = ("import pathlib, tempfile\n"
+                        "from thalamus.sources.wiki.schema.model import ValidateError, load_schema\n"
+                        "texts = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding='utf-8'))\n"
+                        "answer = {}\n"
+                        "with tempfile.TemporaryDirectory() as tmp:\n"
+                        "    path = pathlib.Path(tmp, 'wiki-schema.toml')\n"
+                        "    for forge, text in texts.items():\n"
+                        "        path.write_text(text, encoding='utf-8')\n"
+                        "        try:\n"
+                        "            load_schema(path)\n"
+                        "        except ValidateError as exc:\n"
+                        "            answer[forge] = str(exc).replace(str(path), path.name)\n")
 
 
 def build_number(when: datetime) -> str:
@@ -204,20 +225,79 @@ def connection_keys(project: Path, name: str, venv: Path) -> dict[str, list[str]
     step fails (its cmd names the step, uv sync or uv run; uv's and Python's output, which names
     the cause, goes to the terminal) and ValueError when the probe prints no such answer."""
     folder, probe = _KEY_PROBES[name]
-    code = ("import json, sys\nsys.path.insert(0, sys.argv[1])\n" + probe +
-            "print(json.dumps({block: sorted(found) for block, found in keys.items()}))\n")
     env = dict(os.environ, UV_PROJECT_ENVIRONMENT=str(venv))
     # --quiet: not the list of every package installed; uv's errors still show.
     subprocess.run(["uv", "sync", "--frozen", "--quiet", "--no-dev", "--no-install-project"],
                    cwd=project, check=True, env=env)
+    out = _ask(project, folder, venv,
+               probe + "answer = {block: sorted(found) for block, found in keys.items()}\n")
+    try:
+        return json.loads(out)
+    except ValueError:
+        raise ValueError(f"printed no keys but {out[:200]!r}") from None
+
+
+def _ask(project: Path, folder: str, venv: Path, probe: str, *args: str) -> bytes:
+    """What the probe prints, run in the environment venv (as connection_keys synced it) with
+    the export's own folder project/folder first on sys.path, and args after it in sys.argv: the
+    probe sets answer, which is printed as JSON. Raises FileNotFoundError when there is no uv and
+    subprocess.CalledProcessError when the run fails (uv's and Python's output goes to the
+    terminal)."""
+    code = ("import json, sys\nsys.path.insert(0, sys.argv[1])\n" + probe +
+            "print(json.dumps(answer))\n")
+    env = dict(os.environ, UV_PROJECT_ENVIRONMENT=str(venv))
     # -B: no __pycache__ of the imports in the export, which is built next.
     done = subprocess.run(["uv", "run", "--frozen", "--no-sync", "python", "-I", "-B", "-c",
-                           code, str(project / folder)],
+                           code, str(project / folder), *args],
                           cwd=project, check=True, stdout=subprocess.PIPE, env=env)
+    return done.stdout
+
+
+def _text_map(out: bytes, what: str, empty: bool = True) -> dict[str, str]:
+    """out read as a JSON object of texts (with empty=False, of at least one); ValueError, in one
+    line with what (who printed what not), when it is none."""
     try:
-        return json.loads(done.stdout)
+        answer = json.loads(out)
     except ValueError:
-        raise ValueError(f"printed no keys but {done.stdout[:200]!r}") from None
+        answer = None
+    if not isinstance(answer, dict) or not (empty or answer) or not all(isinstance(key, str) and isinstance(value, str)
+                                               for key, value in answer.items()):
+        raise ValueError(f"asked about the wiki format, {what} but {out[:200]!r}")
+    return answer
+
+
+def wiki_schemas(project: Path, venv: Path) -> dict[str, str]:
+    """The wiki-schema.toml Spine (the export project) writes into a wiki, rendered for each of
+    its forges and for a wiki without one: {forge, or "no forge": text}. Runs in venv, which
+    connection_keys synced; raises like _ask, and ValueError when the probe prints no such
+    answer."""
+    out = _ask(project, _KEY_PROBES["spine"][0], venv, _SPINE_WIKI_PROBE)
+    return _text_map(out, "Spine printed no wiki schemas", empty=False)
+
+
+def wiki_schema_problems(project: Path, venv: Path, schemas: dict[str, str]) -> dict[str, str]:
+    """Why Thalamus (the export project) refuses each of the schemas (wiki_schemas) it refuses:
+    {forge: its message}, empty when it reads them all. The schemas go to Thalamus in a file
+    beside venv, never into the export. Runs in venv, which connection_keys synced; raises like
+    _ask, and ValueError when the probe prints no such answer."""
+    given = venv.parent / "spine-wiki-schemas.json"
+    given.write_text(json.dumps(schemas), encoding="utf-8")
+    out = _ask(project, _KEY_PROBES["thalamus"][0], venv, _THALAMUS_WIKI_PROBE, str(given))
+    return _text_map(out, "Thalamus printed no answer")
+
+
+def check_wiki_schemas(problems: dict[str, str]) -> None:
+    """Raises ValueError, in one line with Thalamus' reasons (each once, with the forges it was
+    given for), when Thalamus refuses a wiki-schema.toml Spine writes (wiki_schema_problems)."""
+    if problems:
+        forges: dict[str, list[str]] = {}
+        for forge, why in sorted(problems.items()):
+            forges.setdefault(why, []).append(forge)
+        reasons = "; ".join(f"{', '.join(names)}: {why}" for why, names in forges.items())
+        raise ValueError(f"Thalamus does not read the wiki-schema.toml Spine writes ({reasons}); "
+                         "Spine writes the wiki format and Thalamus reads it: change the side "
+                         "that is behind (the base in wiki-schema.toml says which format) and "
+                         "commit it")
 
 
 def check_connection_keys(spine: dict[str, list[str]], thalamus: dict[str, list[str]]) -> None:
@@ -257,14 +337,14 @@ def build_wheel(out_dir: Path, project: Path) -> Path:
     return wheels[0]
 
 
-def check_shared_static(spine: Path, thalamus: Path) -> None:
-    """Checks that the exports spine and thalamus hold each file of _SHARED_STATIC, byte for byte
-    the same, in their static folders (_STATIC_DIRS). Raises ValueError, in one line naming the
-    file, when one is missing on a side or the two differ."""
-    for name in _SHARED_STATIC:
+def check_shared_files(spine: Path, thalamus: Path) -> None:
+    """Checks that the exports spine and thalamus hold each file of _SHARED_FILES, byte for byte
+    the same, in their web folders (_WEB_DIRS). Raises ValueError, in one line naming the file,
+    when one is missing on a side or the two differ."""
+    for name in _SHARED_FILES:
         sides = {}
-        for title, export, folder in (("Spine", spine, _STATIC_DIRS["spine"]),
-                                      ("Thalamus", thalamus, _STATIC_DIRS["thalamus"])):
+        for title, export, folder in (("Spine", spine, _WEB_DIRS["spine"]),
+                                      ("Thalamus", thalamus, _WEB_DIRS["thalamus"])):
             try:
                 data = (export / folder / name).read_bytes()
             except FileNotFoundError:
@@ -273,15 +353,15 @@ def check_shared_static(spine: Path, thalamus: Path) -> None:
         (spine_path, spine_data), (thalamus_path, thalamus_data) = sides.values()
         where = f"Spine's {spine_path}, Thalamus' {thalamus_path}"
         if spine_data is None and thalamus_data is None:
-            raise ValueError(f"static/{name} is missing in both Spine and Thalamus ({where}); "
+            raise ValueError(f"{name} is missing in both Spine and Thalamus ({where}); "
                              "both apps serve it")
         if spine_data is None or thalamus_data is None:
             missing, there = ("Spine", "Thalamus") if spine_data is None else ("Thalamus",
                                                                                "Spine")
-            raise ValueError(f"static/{name} is missing in {missing} ({where}); copy it from "
+            raise ValueError(f"{name} is missing in {missing} ({where}); copy it from "
                              f"{there} and commit it: both apps serve the same file")
         if spine_data != thalamus_data:
-            raise ValueError(f"static/{name} differs between Spine and Thalamus ({where}); copy "
+            raise ValueError(f"{name} differs between Spine and Thalamus ({where}); copy "
                              "it from the newer side to the other and commit it: both apps "
                              "serve the same file")
 
@@ -394,13 +474,16 @@ def _fill(data: bytes, values: dict[str, str]) -> bytes:
 
 
 def assemble(build: str, spine_wheel: Path, thalamus_wheel: Path, spine_constraints: Path,
-             thalamus_constraints: Path, dest_dir: Path) -> Path:
+             thalamus_constraints: Path, dest_dir: Path,
+             commits: dict[str, str] | None = None) -> Path:
     """Writes dest_dir/DrThimble-<build>.zip (dest_dir is created when missing) and returns its
     path. The zip holds the folder DrThimble-<build>/ with both wheels, their constraints (as
     spine-constraints.txt and thalamus-constraints.txt, with LF, which the install scripts pass
     to uv tool install -c), the three install scripts and README.txt (in all four `{build}`
     replaced by build, `{spine_version}` and `{thalamus_version}` by the releases in the
-    wheels' names, without their +<build>) and the icons, all from INSTALLER. An existing zip
+    wheels' names, without their +<build>, `{spine_commit}`, `{thalamus_commit}` and
+    `{drthimble_commit}` by the commits of commits, keyed spine, thalamus and drthimble, the
+    word unknown for one it lacks) and the icons, all from INSTALLER. An existing zip
     of that name is replaced; an interrupted run leaves it as it was. Raises ValueError, before
     anything is written, when a name is not that of a pure-Python wheel of its project
     (spine-<version>-py3-none-any.whl, thalamus-<version>-py3-none-any.whl)."""
@@ -414,6 +497,8 @@ def assemble(build: str, spine_wheel: Path, thalamus_wheel: Path, spine_constrai
                          "(expected thalamus-<version>-py3-none-any.whl)")
     values = {"{build}": build, "{spine_version}": spine_match.group(1).split("+")[0],
               "{thalamus_version}": thalamus_match.group(1).split("+")[0]}
+    for part in ("spine", "thalamus", "drthimble"):
+        values[f"{{{part}_commit}}"] = (commits or {}).get(part, "unknown")
     folder = f"DrThimble-{build}/"
     dest_dir.mkdir(parents=True, exist_ok=True)
     target = dest_dir / f"DrThimble-{build}.zip"
@@ -502,6 +587,21 @@ def main(argv: list[str] | None = None) -> int:
             print(f"build_zip.py: {given} has uncommitted changes; commit them first: the zip "
                   "is built from what is committed", file=sys.stderr)
             return 2
+    # The commits the zip is built from, named in its README.txt: which state a build holds.
+    # Dr.Thimble's own checkout (its installer files) is not checked; a change there is named.
+    commits = {}
+    for _, name, _, path in checkouts:
+        try:
+            commits[name] = _git(path, "rev-parse", "HEAD").decode("ascii").strip()
+        except RuntimeError as exc:
+            print(f"build_zip.py: {exc}", file=sys.stderr)
+            return 2
+    try:
+        commits["drthimble"] = _git(ROOT, "rev-parse", "HEAD").decode("ascii").strip()
+        if has_uncommitted_changes(ROOT):
+            commits["drthimble"] += " with uncommitted changes"
+    except RuntimeError:
+        pass  # not a git checkout (a copy): README.txt says unknown
     build = build_number(datetime.now())
     with tempfile.TemporaryDirectory(prefix="drthimble-build-") as tmp:
         # Both exported, their locks found and their releases stamped (in memory) before uv
@@ -530,10 +630,10 @@ def main(argv: list[str] | None = None) -> int:
                       file=sys.stderr)
                 return 2
             exports.append((title, name, given, export, stamped))
-        # Both apps serve the same base.css and htmx; a change on one side only would give the
-        # two apps of one zip different looks (or a different htmx).
+        # Both apps serve the same style, htmx, favicons and pages; a change on one side only
+        # would give the two apps of one zip different looks (or a different htmx).
         try:
-            check_shared_static(exports[0][3], exports[1][3])
+            check_shared_files(exports[0][3], exports[1][3])
         except ValueError as exc:
             print(f"build_zip.py: {exc}", file=sys.stderr)
             return 2
@@ -588,6 +688,24 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             print(f"build_zip.py: {exc}", file=sys.stderr)
             return 2
+        # The wiki format, as Spine renders it, loaded by Thalamus: a Spine that writes a newer
+        # (or older) base than Thalamus reads would stop Thalamus' wiki check. In the
+        # environments connection_keys synced.
+        spine_export, thalamus_export = exports[0][3], exports[1][3]
+        try:
+            schemas = wiki_schemas(spine_export, spine_export.parent / "venv")
+            check_wiki_schemas(wiki_schema_problems(thalamus_export,
+                                                    thalamus_export.parent / "venv", schemas))
+        except FileNotFoundError:
+            print(_UV_MISSING, file=sys.stderr)
+            return 2
+        except subprocess.CalledProcessError as exc:
+            print(f"build_zip.py: asking Spine and Thalamus about the wiki format failed (uv run: "
+                  f"rc {exc.returncode}, its output is above)", file=sys.stderr)
+            return 2
+        except ValueError as exc:
+            print(f"build_zip.py: {exc}", file=sys.stderr)
+            return 2
         for title, name, given, export, stamped in exports:
             (export / "pyproject.toml").write_text(stamped, encoding="utf-8")
             out = export.parent / "dist"
@@ -619,7 +737,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
         try:
             print(assemble(build, wheels[0], wheels[1], constraints[0], constraints[1],
-                           args.out_dir))
+                           args.out_dir, commits))
         except ValueError as exc:
             print(f"build_zip.py: {exc}", file=sys.stderr)
             return 2
