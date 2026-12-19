@@ -1,7 +1,8 @@
 # <img src="icon/drthimble-day.svg" alt="" width="72" align="absmiddle"> Dr.Thimble
 
-Dr.Thimble, Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, installs two programs in
-one go, on macOS and Windows (and on Linux, without a shortcut):
+Dr.Thimble, Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, is the easy way to Spine
+and Thalamus: one zip and one script install both, on macOS and Windows (and on Linux, without a
+shortcut):
 
 - **[Spine](https://github.com/drthimble/spine)** collects your chats with
   AI tools into one local log and passes them on to Hindsight memory banks and git wikis. Its
@@ -11,7 +12,12 @@ one go, on macOS and Windows (and on Linux, without a shortcut):
 
 Spine writes the wikis and banks, Thalamus lets agents read them; both read the same connection
 blocks, and Spine can start Thalamus. Thalamus can also run alone, in a container (see its
-README). The news radar is to join them later.
+README).
+
+- **Why.** For anyone who wants Spine and Thalamus without setting up Python, uv and package
+  versions: the installer fetches uv and a Python of its own, installs both with exactly the
+  package versions each of them locked, and makes the shortcut **Dr.Thimble**. Updating is the
+  same script with a newer zip, and `--uninstall` removes everything again.
 
 This repository holds no program of its own: it holds the installers, the icon and the script
 that builds the zip users install from.
