@@ -296,7 +296,10 @@ uv run --with pytest pytest -q
 page). The tests that run `install.ps1` need `pwsh` on `PATH` and are skipped without it; the
 Windows installer is built but not yet tried on Windows.
 
-This repository's first state came from Spine's repository at `da6a659`.
+Dr.Thimble has no dependencies of its own, so its `uv.lock` is not committed (`.gitignore`);
+the `uv.lock` files that pin the installs are Spine's and Thalamus's.
+
+This repository's first state came from Spine's repository at `8963548`.
 
 ## About this project
 

@@ -2,6 +2,7 @@
 __pycache__/
 .pytest_cache/
 .venv/
+# Dr.Thimble has no dependencies, so its uv.lock stays local (see README, Development).
 /uv.lock
 .coverage
 .coverage.*
