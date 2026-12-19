@@ -3,10 +3,10 @@
 Dr.Thimble, Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, installs two programs in
 one go, on macOS and Windows (and on Linux, without a shortcut):
 
-- **[Spine](https://github.com/ORG/spine)** collects your chats with
+- **[Spine](https://github.com/drthimble/spine)** collects your chats with
   AI tools into one local log and passes them on to Hindsight memory banks and git wikis. Its
   local app runs all of it in the browser.
-- **[Thalamus](https://github.com/ORG/thalamus)** is the MCP server for your
+- **[Thalamus](https://github.com/drthimble/thalamus)** is the MCP server for your
   agents' memory: it gives Claude Desktop and Claude Code access to those wikis and banks.
 
 Spine writes the wikis and banks, Thalamus lets agents read them; both read the same connection
