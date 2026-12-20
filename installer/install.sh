@@ -62,22 +62,23 @@ instance_dir() {
     fi
 }
 
-# Sets found (absolute path) and found_version (its release) to the one wheel of the project $1
-# next to this script (find_wheel sets here): exactly one must lie there, so that an update never
-# installs a stale one by accident. Sets found_constraints to $1-constraints.txt next to it: the
+# Sets found (absolute path) and found_version (its release) to the one wheel of the part $1
+# (spine or thalamus) next to this script (find_wheel sets here), drthimble_$1-*.whl, as its
+# project is drthimble-$1: exactly one must lie there, so that an update never installs a stale
+# one by accident. Sets found_constraints to $1-constraints.txt next to it: the
 # versions the project locked (uv.lock), which build_zip.py exports into the zip; uv installs
 # exactly those (-c), so that every install of one zip gets the same packages.
 find_one_wheel() {
     count=0
-    for candidate in "$here/$1"-*-py3-none-any.whl; do
+    for candidate in "$here/drthimble_$1"-*-py3-none-any.whl; do
         [ -e "$candidate" ] || continue
         count=$((count + 1))
         found=$candidate
     done
     [ "$count" -eq 1 ] ||
-        die "found $count wheels ($1-*-py3-none-any.whl) in $here, expected exactly one"
+        die "found $count wheels (drthimble_$1-*-py3-none-any.whl) in $here, expected exactly one"
     found_version=${found##*/}
-    found_version=${found_version#"$1"-}
+    found_version=${found_version#drthimble_"$1"-}
     found_version=${found_version%-py3-none-any.whl}
     # The release only: the wheel carries the build as a local version (+26k26p07), which the
     # greeting names already.
@@ -172,7 +173,7 @@ quit_app() {
     case $quit_rc in
         0) ;;
         2) die "Spine did not stop, or its instance folder could not be read (spine-app --quit: rc 2); quit it with Quit (Beenden) and run this script again" ;;
-        *) die "could not run spine-app --quit (rc $quit_rc). If Spine is not running, remove the broken installation with \"$uv\" tool uninstall spine and run this script again" ;;
+        *) die "could not run spine-app --quit (rc $quit_rc). If Spine is not running, remove the broken installation with \"$uv\" tool uninstall drthimble-spine and run this script again" ;;
     esac
 }
 
@@ -373,12 +374,12 @@ run_uninstall() {
         quit_app
         quit_thalamus
         tools=$("$uv" tool list) || die "uv tool list failed"
-        if printf '%s\n' "$tools" | grep -q '^spine '; then
-            "$uv" tool uninstall spine || die "uv could not uninstall spine"
+        if printf '%s\n' "$tools" | grep -q '^drthimble-spine '; then
+            "$uv" tool uninstall drthimble-spine || die "uv could not uninstall drthimble-spine"
             say "removed Spine"
         fi
-        if printf '%s\n' "$tools" | grep -q '^thalamus '; then
-            "$uv" tool uninstall thalamus || die "uv could not uninstall thalamus"
+        if printf '%s\n' "$tools" | grep -q '^drthimble-thalamus '; then
+            "$uv" tool uninstall drthimble-thalamus || die "uv could not uninstall drthimble-thalamus"
             say "removed Thalamus"
         fi
     fi

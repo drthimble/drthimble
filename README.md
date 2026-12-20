@@ -87,8 +87,8 @@ in uv's folder for tools; when that folder is not on your `PATH`, the script say
 - **Update:** extract the new zip and run its script the same way. It quits Spine (a run that
   is going on ends with it) and Thalamus, installs the new wheels over the old ones, makes the
   shortcut again and starts Spine. The instance folders are not touched. If it keeps failing,
-  `uv tool uninstall spine` (or `uv tool uninstall thalamus`, when the failing wheel is
-  Thalamus's) and run the script again.
+  `uv tool uninstall drthimble-spine` (or `uv tool uninstall drthimble-thalamus`, when the
+  failing wheel is Thalamus's) and run the script again.
 - **Uninstall:** `sh install.sh --uninstall` (macOS, Linux) or `install.cmd -Uninstall` in a
   Command Prompt (Windows), in the extracted folder. It quits Spine and Thalamus and removes both
   environments and the shortcut (on Windows also the folder `%LOCALAPPDATA%\drthimble` with the

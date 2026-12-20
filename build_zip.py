@@ -44,8 +44,11 @@ INSTALLER = ROOT / "installer"
 # The extras each part is installed with (install.sh and install.ps1 install spine[app]); its
 # constraints cover the dependencies of exactly these.
 _EXTRAS = {"spine": ["app"], "thalamus": []}
-_SPINE_WHEEL = re.compile(r"^spine-([^-]+)-py3-none-any\.whl$")
-_THALAMUS_WHEEL = re.compile(r"^thalamus-([^-]+)-py3-none-any\.whl$")
+# The project name in each part's pyproject.toml (PyPI has other projects called spine and
+# thalamus); it is also the name of its uv tool. Its wheel starts with it, - as _.
+_PROJECT_NAMES = {"spine": "drthimble-spine", "thalamus": "drthimble-thalamus"}
+_SPINE_WHEEL = re.compile(r"^drthimble_spine-([^-]+)-py3-none-any\.whl$")
+_THALAMUS_WHEEL = re.compile(r"^drthimble_thalamus-([^-]+)-py3-none-any\.whl$")
 # The [project] table of a pyproject.toml (up to the next table). Its entries are matched with
 # either of TOML's quotes, "…" (basic string) or '…' (literal string), the same one on both sides.
 _PROJECT_TABLE = re.compile(r"^\[project\][ \t]*$(.*?)(?=^\[|\Z)", re.MULTILINE | re.DOTALL)
@@ -486,15 +489,15 @@ def assemble(build: str, spine_wheel: Path, thalamus_wheel: Path, spine_constrai
     word unknown for one it lacks) and the icons, all from INSTALLER. An existing zip
     of that name is replaced; an interrupted run leaves it as it was. Raises ValueError, before
     anything is written, when a name is not that of a pure-Python wheel of its project
-    (spine-<version>-py3-none-any.whl, thalamus-<version>-py3-none-any.whl)."""
+    (drthimble_spine-<version>-py3-none-any.whl, drthimble_thalamus-<version>-py3-none-any.whl)."""
     spine_match = _SPINE_WHEEL.match(spine_wheel.name)
     if spine_match is None:
         raise ValueError(f"not a spine wheel: {spine_wheel.name} "
-                         "(expected spine-<version>-py3-none-any.whl)")
+                         "(expected drthimble_spine-<version>-py3-none-any.whl)")
     thalamus_match = _THALAMUS_WHEEL.match(thalamus_wheel.name)
     if thalamus_match is None:
         raise ValueError(f"not a thalamus wheel: {thalamus_wheel.name} "
-                         "(expected thalamus-<version>-py3-none-any.whl)")
+                         "(expected drthimble_thalamus-<version>-py3-none-any.whl)")
     values = {"{build}": build, "{spine_version}": spine_match.group(1).split("+")[0],
               "{thalamus_version}": thalamus_match.group(1).split("+")[0]}
     for part in ("spine", "thalamus", "drthimble"):
@@ -556,9 +559,9 @@ def main(argv: list[str] | None = None) -> int:
     checkouts = [("Spine", "spine", args.spine, args.spine.resolve()),
                  ("Thalamus", "thalamus", args.thalamus, args.thalamus.resolve())]
     for title, name, given, path in checkouts:
-        if not is_checkout(path, name):
+        if not is_checkout(path, _PROJECT_NAMES[name]):
             print(f"build_zip.py: {given} is not a checkout of {title} (a folder with a "
-                  f'pyproject.toml whose [project] has name = "{name}")', file=sys.stderr)
+                  f'pyproject.toml whose [project] has name = "{_PROJECT_NAMES[name]}")', file=sys.stderr)
             return 2
     try:
         pin = installer_pin()
