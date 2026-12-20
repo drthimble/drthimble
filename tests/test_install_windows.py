@@ -102,7 +102,7 @@ def test_ps1_quits_the_gui_program_with_start_process():
 def test_ps1_enables_tls12_in_the_process_that_fetches_uv():
     # The official uv installer runs in its own powershell.exe: TLS 1.2 switched on in this
     # process would not reach it.
-    assert "'https://astral.sh/uv/install.ps1'" in PS1.read_text(encoding="ascii")
+    assert "'https://astral.sh/uv/0.14.0/install.ps1'" in PS1.read_text(encoding="ascii")
     lines = [line for line in _code_lines() if "irm " in line]
     assert lines, "no irm call"
     for line in lines:
@@ -337,3 +337,10 @@ def test_ps1_argument_errors_and_help(tmp_path):
     assert help_.returncode == 0, help_.stderr
     assert "-Uninstall" in help_.stdout
     assert "-Icon day|night" in help_.stdout
+
+
+def test_both_installers_fetch_the_same_uv_version():
+    import re
+    sh = (PS1.parent / "install.sh").read_text(encoding="utf-8")
+    pin = re.compile(r"https://astral\.sh/uv/(\d+\.\d+\.\d+)/install\.")
+    assert pin.findall(sh) == pin.findall(PS1.read_text(encoding="ascii")) != []

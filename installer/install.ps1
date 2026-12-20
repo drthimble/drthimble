@@ -17,7 +17,9 @@ param([string]$Icon, [switch]$Uninstall, [switch]$Help)
 
 $ErrorActionPreference = 'Stop'
 
-$uvInstaller = 'https://astral.sh/uv/install.ps1'
+# A missing uv is fetched in this version, so that every first install gets the same uv; an uv
+# that is already there is used as it is. install.sh names the same version.
+$uvInstaller = 'https://astral.sh/uv/0.14.0/install.ps1'
 # The build of this zip (its local time, e.g. 26k26p07); build_zip.py fills it in. Dr.Thimble has
 # no version of its own: Spine and Thalamus have their releases, the zip is one build of both.
 $drthimbleBuild = '{build}'

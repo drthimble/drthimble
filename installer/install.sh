@@ -10,7 +10,9 @@ me="install.sh"
 # The build of this zip (its local time, e.g. 26k26p07); build_zip.py fills it in. Dr.Thimble has
 # no version of its own: Spine and Thalamus have their releases, the zip is one build of both.
 drthimble_build='{build}'
-uv_installer="https://astral.sh/uv/install.sh"
+# A missing uv is fetched in this version, so that every first install gets the same uv; an uv
+# that is already there is used as it is. install.ps1 names the same version.
+uv_installer="https://astral.sh/uv/0.14.0/install.sh"
 full_name="Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 app_bundle="$HOME/Applications/DrThimble.app"
 # The icon the shortcut gets: day or night, from --icon; empty keeps the one it has (choose_icon).
