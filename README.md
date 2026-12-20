@@ -109,18 +109,22 @@ Your agents remember best with three layers, each good at something else:
 | Layer | Holds | Strong at | Weak at |
 |---|---|---|---|
 | **Hindsight** bank, fed by Spine | the why: reasons, experience, how a discussion went | the most detail; synthesis across many chats (`reflect`) | duplicates, smoothed statements, slower queries |
-| **Facts wiki**, pages written by you | the current, most important facts: ports, paths, decisions | reviewed (`curated`), wins on conflict, history in git | you keep it by hand |
+| **Facts wiki**, pages written by you | the current, most important facts: ports, paths, decisions | reviewed (`curated`), wins on conflict, history in git | you keep it; Spine only proposes edits from your chats' facts, and you confirm each |
 | **Spine wiki** of chat summaries | a long-term memory people and agents can read, with less detail | the best overview per token, much faster queries | gaps between topics; its syntheses can go out of date (`unverified`) |
 
 Thalamus serves all three through one MCP endpoint. Every answer carries its source and a trust
 level, and the server tells your agents which source wins when they disagree: your own facts
-first, then the summaries and chats.
+first, then the summaries and chats. In a wiki every page names its `author` (a person, a chat,
+a topic, an agent); Spine's topic pages rank their sources person > chat > agent and list where
+they disagree.
 
 Start with one Spine wiki and one Hindsight bank of whole chats; add the facts wiki once you
-notice facts you want to state once and for all. A bank of summaries (`content = "summary"`)
-costs about a third to fill and suits a team, but keeps less of the why. If your agents should
-keep notes of their own, give them a wiki of their own: their pages count as unverified and never
-touch your facts.
+notice facts you want to state once and for all; a facts wiki that takes facts
+(`accepts = ["facts"]`) gets Spine's proposals ([facts](https://github.com/drthimble/spine/blob/main/docs/facts.md)).
+A bank of summaries (`content = "summary"`) costs about a third to fill and suits a team, but
+keeps less of the why. If your agents should keep notes of their own, let them write agent pages
+in a wiki that allows it (`agents = true`): their pages count as unverified, never touch a
+person's page and rank last in the topic pages.
 
 ## Documentation
 
