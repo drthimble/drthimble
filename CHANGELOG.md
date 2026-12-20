@@ -1,7 +1,7 @@
 # Changelog
 
 Each published zip of Dr.Thimble, by its build, with the releases of Spine and Thalamus it
-holds. Dr.Thimble itself has no version (see [Versions](README.md#versions)); a zip is tagged
+holds. Dr.Thimble itself has no version (see [Versions](docs/versions.md)); a zip is tagged
 `build-<build>` in this repository.
 
 | Build | Spine | Thalamus | Notes |

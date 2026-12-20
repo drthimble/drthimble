@@ -1,7 +1,7 @@
 [project]
 name = "drthimble"
 # Only because uv wants a version in [project]. Dr.Thimble has none: each zip has a build
-# number, Spine and Thalamus have their releases (see README.md).
+# number, Spine and Thalamus have their releases (see docs/versions.md).
 version = "0"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]

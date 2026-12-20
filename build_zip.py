@@ -72,7 +72,7 @@ _SCRIPTS = [
 # Binary files, copied as they are.
 _BINARIES = ["drthimble.icns", "drthimble.ico", "drthimble-night.icns", "drthimble-night.ico"]
 # What each wheel must declare, by kind: install.sh and install.ps1 run the commands spine,
-# spine-app (a gui script, see the README's contract) and thalamus and install spine[app].
+# spine-app (a gui script, see docs/contract.md) and thalamus and install spine[app].
 _WHEEL_NEEDS = {
     "spine": {"console script": ["spine"], "gui script": ["spine-app"], "extra": ["app"]},
     "thalamus": {"console script": ["thalamus"], "gui script": [], "extra": []},
