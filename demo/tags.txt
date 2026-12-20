@@ -1,0 +1,8 @@
+# Demo tag list.
+cooking: recipes, baking, bread, food
+travel: trips, cities, planning
+garden: plants, vegetables, watering, care
+homelab: home server, backups, network
+tech: computers, laptops, gadgets
+music: instruments, theory, practice
+coding: software projects, refactoring, user interfaces

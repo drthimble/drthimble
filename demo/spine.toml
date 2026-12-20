@@ -1,0 +1,55 @@
+# Demo instance for the screenshots: invented chats only. demo.sh copies this file into the demo
+# folder; the two upstreams are reached through forward.py on 127.0.0.1, so no address of a
+# network shows in the pictures.
+author = "Demo User"
+
+[app]
+port = 47217
+
+[[sources]]
+path   = "exports/chatgpt"
+format = "chatgpt"
+
+[[sources]]
+path   = "exports/claude-code"
+format = "claude-code"
+
+[hindsight.memory]
+url        = "http://127.0.0.1:47300"
+token_file = "secrets/hindsight-token"
+
+[enrich]
+base_url     = "http://127.0.0.1:47301/v1"
+model        = "LocalLLaMAcpp"
+language     = "en"
+tags         = "tags.txt"
+api_key_file = "secrets/llm-api-key"
+timeout      = 300
+# The llama.cpp server of the demo thinks by default; this turns it off.
+extra_body   = { reasoning_effort = "none" }
+temperature  = 0.7
+top_p        = 0.8
+presence_penalty = 1.5
+
+[sinks.memory]
+provider  = "hindsight"
+hindsight = "memory"
+bank      = "demo"
+async_sources = ["claude-code"]
+
+# Two chats make a topic, so the few demo chats get topic pages.
+[sinks.home]
+provider         = "wiki"
+repo             = "wikis/home"
+home             = true
+maintain_pages   = true
+language         = "en"
+promote_chats    = 2
+promote_days     = 1
+vocabulary_chats = 1
+
+[sinks.summaries]
+provider  = "hindsight"
+hindsight = "memory"
+bank      = "demo_summaries"
+content   = "summary"
