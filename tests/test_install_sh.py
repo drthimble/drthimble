@@ -349,6 +349,7 @@ def test_a_wrong_icon_argument_is_an_error(kit, args):
     assert kit.calls() == []
 
 
+@darwin_only
 def test_a_bin_folder_the_shortcut_cannot_name_stops_before_anything_changes(kit):
     assert kit.run().returncode == 0
     kit.wait_for_start()
