@@ -463,7 +463,7 @@ def test_missing_uv_is_fetched_with_the_official_installer(kit):
     out = kit.run()
     assert out.returncode == 0, out.stderr
     calls = kit.wait_for_start()
-    fetch = "curl -LsSf https://astral.sh/uv/install.sh"
+    fetch = "curl -LsSf https://astral.sh/uv/0.14.0/install.sh"
     install = kit.install_call
     assert calls.index(fetch) < calls.index(install) < calls.index("spine-app")
 
