@@ -10,6 +10,11 @@ holds. Dr.Thimble itself has no version (see [Versions](docs/versions.md)); a zi
 
 ## Unreleased
 
+- The wheels are `drthimble_spine-…` and `drthimble_thalamus-…`, and the uv tools
+  `drthimble-spine` and `drthimble-thalamus`, as Spine and Thalamus now call their packages.
+  An installation from before keeps its tools `spine` and `thalamus`: remove them with
+  `uv tool uninstall spine thalamus` before installing this zip.
+- A missing uv is fetched in a fixed version (0.14.0).
 - `build_zip.py` also checks that Thalamus reads the wiki format Spine writes, and that both
   favicons and the locked and bye pages are the same in both apps.
 - `README.txt` in the zip names the commits of Spine, Thalamus and Dr.Thimble it was built from.

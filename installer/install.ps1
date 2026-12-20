@@ -136,12 +136,13 @@ function Invoke-Native([string]$Failure, [string]$FilePath, [string[]]$ArgumentL
     $output
 }
 
-# The one wheel of the project $Project next to this script, as a FileInfo: exactly one must lie
+# The one wheel of the part $Project (spine or thalamus) next to this script, as a FileInfo,
+# drthimble_$Project-*.whl, as its project is drthimble-$Project: exactly one must lie
 # there, so that an update never installs a stale one by accident. -LiteralPath, because a
 # folder name may hold [ or ], which -Path would read as a wildcard.
 function Find-OneWheel([string]$Project) {
     $here = $PSScriptRoot
-    $pattern = $Project + '-*-py3-none-any.whl'
+    $pattern = 'drthimble_' + $Project + '-*-py3-none-any.whl'
     # -Filter also matches 8.3 short names; -like checks the long name.
     $wheels = @(Get-ChildItem -LiteralPath $here -Filter $pattern -File |
         Where-Object { $_.Name -like $pattern })
@@ -200,7 +201,7 @@ function Find-Icon([string]$Choice) {
 # The release only: the wheel carries the build as a local version (+26k26p07), which the
 # greeting names already.
 function Get-WheelVersion($Wheel) {
-    $Wheel.Name -replace '^(spine|thalamus)-', '' -replace '-py3-none-any\.whl$', '' -replace '\+.*$', ''
+    $Wheel.Name -replace '^drthimble_(spine|thalamus)-', '' -replace '-py3-none-any\.whl$', '' -replace '\+.*$', ''
 }
 
 function Assert-Git {
@@ -301,7 +302,7 @@ function Stop-RunningApp([string]$App, [string]$Bin, [string]$Uv) {
         Die 'Spine did not stop, or its instance folder could not be read (spine-app --quit: rc 2); quit it with Quit (Beenden) and run this script again'
     }
     if ($rc -ne 0) {
-        Die "could not run spine-app --quit (rc $rc). If Spine is not running, remove the broken installation with `"$Uv`" tool uninstall spine and run this script again"
+        Die "could not run spine-app --quit (rc $rc). If Spine is not running, remove the broken installation with `"$Uv`" tool uninstall drthimble-spine and run this script again"
     }
 }
 
@@ -384,10 +385,10 @@ function Install-DrThimble([string]$Choice) {
     # cannot replace: spine-app --quit cancels a running command, but one of an app ended
     # otherwise (the Task Manager, a crash) may run on. A failed install may also leave the
     # environment half removed.
-    $installHint = "If Windows reported a file in use, a run of Spine may still be going on: wait a few minutes (or sign out of Windows and in again) and run this script again; to update during a run, quit Spine first with Quit -> Cancel the run and quit (Beenden -> Lauf abbrechen und beenden). If it keeps failing, remove the installation with `"$uv`" tool uninstall spine and run this script again; your data stay."
+    $installHint = "If Windows reported a file in use, a run of Spine may still be going on: wait a few minutes (or sign out of Windows and in again) and run this script again; to update during a run, quit Spine first with Quit -> Cancel the run and quit (Beenden -> Lauf abbrechen und beenden). If it keeps failing, remove the installation with `"$uv`" tool uninstall drthimble-spine and run this script again; your data stay."
     # The same for Thalamus: a Thalamus that did not quit (Stop-Thalamus goes on) keeps its files
     # in use.
-    $thalamusHint = "If Windows reported a file in use, Thalamus may still be running: quit it on its page or with Stop (Stoppen) on the overview of Spine (or sign out of Windows and in again) and run this script again. If it keeps failing, remove its installation with `"$uv`" tool uninstall thalamus and run this script again; your data stay."
+    $thalamusHint = "If Windows reported a file in use, Thalamus may still be running: quit it on its page or with Stop (Stoppen) on the overview of Spine (or sign out of Windows and in again) and run this script again. If it keeps failing, remove its installation with `"$uv`" tool uninstall drthimble-thalamus and run this script again; your data stay."
     # The extra is appended outside a string: in PowerShell "$wheel[app]" would index $wheel.
     # --force also takes a rebuilt wheel of the version that is already installed. uv uses a
     # Python of its own (only-managed, fetched from GitHub once): otherwise it would take
@@ -447,12 +448,12 @@ function Uninstall-DrThimble {
         Stop-RunningApp (Join-Path $bin 'spine-app.exe') $bin $uv
         Stop-Thalamus $bin
         $tools = Invoke-Native 'uv tool list failed' $uv @('tool', 'list')
-        if (@($tools) -match '^spine ') {
-            Invoke-Native 'uv could not uninstall spine' $uv @('tool', 'uninstall', 'spine') 'If Windows reported a file in use, a run of Spine may still be going on: wait a few minutes (or sign out of Windows and in again) and run this script again.'
+        if (@($tools) -match '^drthimble-spine ') {
+            Invoke-Native 'uv could not uninstall drthimble-spine' $uv @('tool', 'uninstall', 'drthimble-spine') 'If Windows reported a file in use, a run of Spine may still be going on: wait a few minutes (or sign out of Windows and in again) and run this script again.'
             Say 'removed Spine'
         }
-        if (@($tools) -match '^thalamus ') {
-            Invoke-Native 'uv could not uninstall thalamus' $uv @('tool', 'uninstall', 'thalamus') 'If Windows reported a file in use, Thalamus may still be running: quit it on its page or with Stop (Stoppen) on the overview of Spine (or sign out of Windows and in again) and run this script again.'
+        if (@($tools) -match '^drthimble-thalamus ') {
+            Invoke-Native 'uv could not uninstall drthimble-thalamus' $uv @('tool', 'uninstall', 'drthimble-thalamus') 'If Windows reported a file in use, Thalamus may still be running: quit it on its page or with Stop (Stoppen) on the overview of Spine (or sign out of Windows and in again) and run this script again.'
             Say 'removed Thalamus'
         }
     }

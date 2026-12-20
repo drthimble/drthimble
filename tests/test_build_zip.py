@@ -29,8 +29,8 @@ SPINE_RELEASE = "2.0.0rc1"
 THALAMUS_RELEASE = "2.1.0"
 FOLDER = f"DrThimble-{BUILD}"
 ZIP = f"{FOLDER}.zip"
-WHEEL = f"spine-{SPINE_RELEASE}+{BUILD}-py3-none-any.whl"
-THALAMUS_WHEEL = f"thalamus-{THALAMUS_RELEASE}+{BUILD}-py3-none-any.whl"
+WHEEL = f"drthimble_spine-{SPINE_RELEASE}+{BUILD}-py3-none-any.whl"
+THALAMUS_WHEEL = f"drthimble_thalamus-{THALAMUS_RELEASE}+{BUILD}-py3-none-any.whl"
 TEXTS = ["install.sh", "install.ps1", "install.cmd", "README.txt"]
 ICONS = ["drthimble.icns", "drthimble.ico", "drthimble-night.icns", "drthimble-night.ico"]
 CONSTRAINTS = ["spine-constraints.txt", "thalamus-constraints.txt"]
@@ -119,7 +119,7 @@ def _checkout(folder: Path, name: str, requires: str | None = ">=3.14",
         release = SPINE_RELEASE if name == "spine" else THALAMUS_RELEASE
     line = "" if requires is None else f'requires-python = "{requires}"\n'
     (folder / "pyproject.toml").write_text(
-        f'[project]\nname = "{name}"\nversion = "{release}"\n{line}\n'
+        f'[project]\nname = "{build_zip._PROJECT_NAMES[name]}"\nversion = "{release}"\n{line}\n'
         f'[project.scripts]\n{name} = "{name}.cli:main"\n', encoding="utf-8")
     (folder / "README.md").write_text(f"# {name}\n", encoding="utf-8")
     web = folder / build_zip._WEB_DIRS[name]
@@ -201,9 +201,9 @@ def _wheel_bytes(name: str, version: str, console: dict | None = None, gui: dict
     entry_points = "".join(f"[{group}]\n" + "".join(f"{k} = {v}\n" for k, v in items.items())
                            for group, items in (("console_scripts", console),
                                                 ("gui_scripts", gui)) if items)
-    dist_info = f"{name}-{version}.dist-info/"
+    dist_info = f"drthimble_{name}-{version}.dist-info/"
     files = {f"{name}/__init__.py": "",
-             dist_info + "METADATA": (f"Metadata-Version: 2.4\nName: {name}\nVersion: {version}\n"
+             dist_info + "METADATA": (f"Metadata-Version: 2.4\nName: drthimble-{name}\nVersion: {version}\n"
                                       + "".join(f"Provides-Extra: {e}\n" for e in extras)),
              dist_info + "WHEEL": "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n"}
     if entry_points:
@@ -225,8 +225,9 @@ def _fake_build_wheel(built: list, **declared: dict):
         built.append((project, text))
         name = re.search(r'^name = "(.*)"$', text, re.MULTILINE).group(1)
         version = re.search(r'^version = "(.*)"$', text, re.MULTILINE).group(1)
-        wheel = out_dir / f"{name}-{version}-py3-none-any.whl"
-        wheel.write_bytes(_wheel_bytes(name, version, **declared.get(name, {})))
+        part = name.removeprefix("drthimble-")
+        wheel = out_dir / f"{name.replace('-', '_')}-{version}-py3-none-any.whl"
+        wheel.write_bytes(_wheel_bytes(part, version, **declared.get(part, {})))
         return wheel
     return build_wheel
 
@@ -351,7 +352,7 @@ def test_zip_names_the_build_and_both_releases(tmp_path):
     assert f"Spine {SPINE_RELEASE}" in readme
     assert f"Thalamus {THALAMUS_RELEASE}" in readme
     assert not re.search(r"(Spine|Thalamus) [0-9][^\s]*\+", readme)
-    assert "spine-*.whl" in readme and "thalamus-*.whl" in readme
+    assert "drthimble_spine-*.whl" in readme and "drthimble_thalamus-*.whl" in readme
 
 
 def test_no_placeholder_is_left_in_the_zip(tmp_path):
@@ -446,7 +447,7 @@ def test_build_reports_a_failed_build(tmp_path, monkeypatch, capsys):
 _WRITE_WHEELS = """\
 printf '%s|%s|%s\\n' "$PWD" "$(printf '%s' "$*" | tr '\\n' ' ')" \\
   "$(grep '^version' pyproject.toml 2>/dev/null)" >> "$LOG"
-name=$(sed -n 's/^name = "\\(.*\\)"$/\\1/p' pyproject.toml 2>/dev/null)
+name=$(sed -n 's/^name = "drthimble-\\(.*\\)"$/\\1/p' pyproject.toml 2>/dev/null)
 case "$1" in
   lock)
     if [ -n "$name" ] && [ "$name" = "${STALE-}" ]; then
@@ -503,7 +504,7 @@ def _use_stub(tmp_path: Path, monkeypatch, spine_wheels: str = WHEEL) -> Path:
     wheel_dir.mkdir()
     for wheel in [*spine_wheels.split(), THALAMUS_WHEEL]:
         name, version = wheel.split("-")[:2]
-        (wheel_dir / wheel).write_bytes(_wheel_bytes(name, version))
+        (wheel_dir / wheel).write_bytes(_wheel_bytes(name.removeprefix("drthimble_"), version))
     monkeypatch.setenv("WHEEL_DIR", str(wheel_dir))
     return tmp_path / "uv.log"
 
@@ -683,7 +684,7 @@ def test_check_lock_refuses_a_stale_lock_with_the_real_uv(tmp_path, monkeypatch)
 def test_a_wheel_of_the_wrong_kind_stops_before_the_out_folder(tmp_path, monkeypatch, capsys):
     spine, thalamus = _checkouts(tmp_path)
     _use_stub(tmp_path, monkeypatch,
-              spine_wheels=f"spine-{SPINE_RELEASE}+{BUILD}-cp314-cp314-macosx_14_0_arm64.whl")
+              spine_wheels=f"drthimble_spine-{SPINE_RELEASE}+{BUILD}-cp314-cp314-macosx_14_0_arm64.whl")
     assert build_zip.main(["--spine", str(spine), "--thalamus", str(thalamus),
                            "--out-dir", str(tmp_path / "out")]) == 2
     captured = capsys.readouterr()
@@ -752,7 +753,7 @@ def test_path_must_be_a_checkout_of_its_project(tmp_path, capsys, uv_calls, whic
                            "--out-dir", str(tmp_path / "out")]) == 2
     captured = capsys.readouterr()
     assert str(path) in captured.err
-    assert f'name = "{which}"' in captured.err
+    assert f'name = "drthimble-{which}"' in captured.err
     assert len(captured.err.splitlines()) == 1
     assert captured.out == ""
     assert uv_calls == []
@@ -856,7 +857,7 @@ def test_build_wheel_builds_in_the_given_project(tmp_path, monkeypatch):
     project = project.resolve()
     monkeypatch.setenv("PATH", f"{tmp_path / 'stubs'}:/usr/bin:/bin")
     monkeypatch.setenv("LOG", str(tmp_path / "uv.log"))
-    (project / "pyproject.toml").write_text('[project]\nname = "thalamus"\n', encoding="utf-8")
+    (project / "pyproject.toml").write_text('[project]\nname = "drthimble-thalamus"\n', encoding="utf-8")
     monkeypatch.setenv("THALAMUS_WHEELS", THALAMUS_WHEEL)
     out = tmp_path / "out"
     out.mkdir()

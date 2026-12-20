@@ -22,8 +22,8 @@ NIGHT_ICNS = ROOT / "installer" / "drthimble-night.icns"
 # The build number of the zip, which build_zip.py fills into the script (the kit does the
 # same) and stamps into both wheels as their local version.
 BUILD = "26k26p07"
-WHEEL = f"spine-2.0.0rc1+{BUILD}-py3-none-any.whl"
-THALAMUS_WHEEL = f"thalamus-2.1.0+{BUILD}-py3-none-any.whl"
+WHEEL = f"drthimble_spine-2.0.0rc1+{BUILD}-py3-none-any.whl"
+THALAMUS_WHEEL = f"drthimble_thalamus-2.1.0+{BUILD}-py3-none-any.whl"
 CONSTRAINTS = ["spine-constraints.txt", "thalamus-constraints.txt"]
 FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 # The one minor version both installs pin; build_zip.py checks its value against both projects.
@@ -127,7 +127,7 @@ bin="$HOME/.local/bin"
 case "$*" in
   "tool dir --bin")
     if [ -f "$HOME/bin_dir" ]; then cat "$HOME/bin_dir"; else printf '%s\\n' "$bin"; fi ;;
-  "tool install --force --python "*/thalamus-*-py3-none-any.whl)
+  "tool install --force --python "*/drthimble_thalamus-*-py3-none-any.whl)
     printf '%s\\n' "uv python preference: ${{UV_PYTHON_PREFERENCE-unset}}" >> "$HOME/calls.log"
     mkdir -p "$bin"
     cp '{templates}/thalamus' "$bin/thalamus" ;;
@@ -137,10 +137,10 @@ case "$*" in
     cp '{templates}/spine-app' "$bin/spine-app" ;;
   "tool list")
     if [ -f "$HOME/list_rc" ]; then exit "$(cat "$HOME/list_rc")"; fi
-    if [ -e "$bin/spine-app" ]; then printf 'spine v0.1.0\\n- spine\\n- spine-app\\n'; fi
-    if [ -e "$bin/thalamus" ]; then printf 'thalamus v0.1.0\\n- thalamus\\n'; fi ;;
-  "tool uninstall spine") rm -f "$bin/spine-app" ;;
-  "tool uninstall thalamus") rm -f "$bin/thalamus" ;;
+    if [ -e "$bin/spine-app" ]; then printf 'drthimble-spine v0.1.0\\n- spine\\n- spine-app\\n'; fi
+    if [ -e "$bin/thalamus" ]; then printf 'drthimble-thalamus v0.1.0\\n- thalamus\\n'; fi ;;
+  "tool uninstall drthimble-spine") rm -f "$bin/spine-app" ;;
+  "tool uninstall drthimble-thalamus") rm -f "$bin/thalamus" ;;
   *) echo "uv stub: unexpected call: $*" >&2; exit 99 ;;
 esac
 """)
@@ -395,7 +395,7 @@ def test_failing_thalamus_quit_does_not_stop_the_install(kit, args):
     assert out.returncode == 0, out.stderr
     if args:
         calls = kit.calls()
-        assert calls.index("thalamus app --quit") < calls.index("uv tool uninstall thalamus")
+        assert calls.index("thalamus app --quit") < calls.index("uv tool uninstall drthimble-thalamus")
     else:
         calls = kit.wait_for_start()
         assert calls.index("thalamus app --quit") < calls.index(kit.thalamus_install_call)
@@ -411,7 +411,7 @@ def _quit_failed(kit: Kit, rc: int) -> str:
     if rc == 2:
         return QUIT_RC2
     return (f"install.sh: could not run spine-app --quit (rc {rc}). If Spine is not running, "
-            f'remove the broken installation with "{kit.stubs}/uv" tool uninstall spine and '
+            f'remove the broken installation with "{kit.stubs}/uv" tool uninstall drthimble-spine and '
             "run this script again\n")
 
 
@@ -499,7 +499,7 @@ def test_missing_uv_that_the_installer_does_not_bring_stops(kit):
     assert not any(c.startswith("uv") for c in kit.calls())
 
 
-@pytest.mark.parametrize("wheels", [[], [WHEEL, "spine-0.2.0-py3-none-any.whl"]])
+@pytest.mark.parametrize("wheels", [[], [WHEEL, "drthimble_spine-0.2.0-py3-none-any.whl"]])
 def test_wheel_count_must_be_one(kit, wheels):
     kit.wheel.unlink()
     for name in wheels:
@@ -511,14 +511,14 @@ def test_wheel_count_must_be_one(kit, wheels):
     assert kit.calls() == []
 
 
-@pytest.mark.parametrize("wheels", [[], [THALAMUS_WHEEL, "thalamus-0.2.0-py3-none-any.whl"]])
+@pytest.mark.parametrize("wheels", [[], [THALAMUS_WHEEL, "drthimble_thalamus-0.2.0-py3-none-any.whl"]])
 def test_thalamus_wheel_count(kit, wheels):
     (kit.zipdir / THALAMUS_WHEEL).unlink()
     for name in wheels:
         (kit.zipdir / name).write_bytes(b"")
     out = kit.run()
     assert out.returncode == 1
-    assert out.stderr == (f"install.sh: found {len(wheels)} wheels (thalamus-*-py3-none-any.whl) "
+    assert out.stderr == (f"install.sh: found {len(wheels)} wheels (drthimble_thalamus-*-py3-none-any.whl) "
                           f"in {kit.zipdir}, expected exactly one\n")
     assert kit.calls() == []
 
@@ -563,7 +563,7 @@ def test_uninstall_removes_the_drthimble_bundle(kit):
     out = kit.run("--uninstall")
     assert out.returncode == 0, out.stderr
     calls = kit.calls()
-    assert calls.index("spine-app --quit") < calls.index("uv tool uninstall spine")
+    assert calls.index("spine-app --quit") < calls.index("uv tool uninstall drthimble-spine")
     assert not (kit.bin / "spine-app").exists()
     assert not kit.bundle.exists()
     assert (instance / "spine.toml").exists()
@@ -580,7 +580,7 @@ def test_uninstall_removes_thalamus(kit):
     assert out.returncode == 0, out.stderr
     calls = kit.calls()
     assert calls.index("spine-app --quit") < calls.index("thalamus app --quit") < calls.index(
-        "uv tool uninstall thalamus")
+        "uv tool uninstall drthimble-thalamus")
     assert not (kit.bin / "thalamus").exists()
     assert "removed Thalamus" in out.stdout
 
@@ -594,7 +594,7 @@ def test_uninstall_without_thalamus_leaves_it_alone(kit):
     out = kit.run("--uninstall")
     assert out.returncode == 0, out.stderr
     calls = kit.calls()
-    assert "uv tool uninstall spine" in calls
+    assert "uv tool uninstall drthimble-spine" in calls
     assert not any("thalamus" in c for c in calls), calls
 
 
@@ -607,7 +607,7 @@ def test_uninstall_stops_when_the_app_does_not_quit(kit, rc):
     out = kit.run("--uninstall")
     assert out.returncode == 1
     assert out.stderr == _quit_failed(kit, rc)
-    assert "uv tool uninstall spine" not in kit.calls()
+    assert "uv tool uninstall drthimble-spine" not in kit.calls()
     assert (kit.bin / "spine-app").exists()
 
 
@@ -620,7 +620,7 @@ def test_uninstall_stops_when_uv_cannot_list_its_tools(kit):
     out = kit.run("--uninstall")
     assert out.returncode == 1
     assert "uv tool list failed" in out.stderr
-    assert "uv tool uninstall spine" not in kit.calls()
+    assert "uv tool uninstall drthimble-spine" not in kit.calls()
     assert (kit.bin / "spine-app").exists()
 
 

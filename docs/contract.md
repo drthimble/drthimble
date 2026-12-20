@@ -3,21 +3,22 @@
 The installers and `build_zip.py` rely on these names and answers of Spine and Thalamus. A
 change to any of them on their side needs a change here:
 
-- **Project names** in `pyproject.toml`: `name = "spine"` and `name = "thalamus"` in
-  `[project]`.
-- **Wheels:** `<project>-<release>+<build>-py3-none-any.whl` (pure Python), one of each per
-  zip; the release is `version` in `[project]`, without a `+` of its own.
+- **Project names** in `pyproject.toml`: `name = "drthimble-spine"` and
+  `name = "drthimble-thalamus"` in `[project]` (PyPI has other projects called `spine` and
+  `thalamus`); the import names stay `spine`, `spine_app` and `thalamus`.
+- **Wheels:** `drthimble_spine-<release>+<build>-py3-none-any.whl` and
+  `drthimble_thalamus-…` (pure Python), one of each per zip; the release is `version` in `[project]`, without a `+` of its own.
 - **Python pin:** `requires-python = ">=3.14"` in both; its floor is the version the installers
   pin (`--python '3.14'`, with `UV_PYTHON_PREFERENCE=only-managed`).
-- **uv tools** `spine` and `thalamus` (`uv tool install --force`, `uv tool uninstall`), with the
-  commands `spine`, `spine-app` and `thalamus`.
+- **uv tools** `drthimble-spine` and `drthimble-thalamus` (`uv tool install --force`,
+  `uv tool uninstall`), with the commands `spine`, `spine-app` and `thalamus`.
 - **One bin folder:** both tools land in the same uv tool bin folder (`uv tool dir --bin`).
   Spine's app finds `thalamus`, and Thalamus finds `spine-app`, next to its own program first,
   because a start from the bundle or the Start menu has no PATH with that folder in it.
 - **`spine-app` is a gui-script** (`[project.gui-scripts]`): on Windows `spine-app.exe` opens
   no console window, and `install.ps1` waits for it and reads its exit code with
   `Start-Process -Wait`, which only a GUI program needs.
-- **Extra** `spine[app]`: Spine's wheel is installed with it, and its constraints are exported
+- **Extra** `app` of Spine (`drthimble-spine[app]`): Spine's wheel is installed with it, and its constraints are exported
   with it.
 - **Checked by `build_zip.py`** (see [Building the zip](building.md)), so that a change on one side stops the
   build instead of a user's install:
@@ -38,7 +39,7 @@ change to any of them on their side needs a change here:
   stay out of the constraints.
 - **`spine-app --quit`:** rc 0 when Spine has stopped or was not running; rc 2 when it did not
   stop or its instance could not be read (the installer stops); any other rc means `spine-app`
-  itself did not run (the installer stops and names `uv tool uninstall spine`).
+  itself did not run (the installer stops and names `uv tool uninstall drthimble-spine`).
 - **`thalamus app --quit`:** a failure does not hold the installer up; it says so and goes on.
 - **Starting Thalamus by hand:** `thalamus app --include <spine.toml>` once, then
   `thalamus app`.

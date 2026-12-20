@@ -132,7 +132,7 @@ def test_ps1_quit_messages_tell_rc_2_from_a_spine_app_that_did_not_run():
     assert ("Die 'Spine did not stop, or its instance folder could not be read (spine-app "
             "--quit: rc 2); quit it with Quit (Beenden) and run this script again'") in code
     assert ('Die "could not run spine-app --quit (rc $rc). If Spine is not running, remove the '
-            'broken installation with `"$Uv`" tool uninstall spine and run this script again"'
+            'broken installation with `"$Uv`" tool uninstall drthimble-spine and run this script again"'
             ) in code
     # Both callers hand uv over, so the message names it.
     assert len(re.findall(r"Stop-RunningApp .+ \$uv$", code, re.MULTILINE)) == 2
@@ -155,28 +155,28 @@ def test_ps1_failed_install_points_to_quit_and_uninstall():
     # Thalamus's hint names Thalamus, not Spine.
     thalamus_hint = re.search(r'^\s*\$thalamusHint = "(.*)"$', code, re.MULTILINE).group(1)
     assert "Thalamus may still be running" in thalamus_hint
-    assert ('remove its installation with `"$uv`" tool uninstall thalamus and run this script '
+    assert ('remove its installation with `"$uv`" tool uninstall drthimble-thalamus and run this script '
             'again') in thalamus_hint
-    assert "uninstall spine" not in thalamus_hint and "run of Spine" not in thalamus_hint
+    assert "uninstall drthimble-spine" not in thalamus_hint and "run of Spine" not in thalamus_hint
     # Both ways to quit it: on its own page, or with Stop on Spine's overview. The uninstall says
     # the same.
     quit_it = "quit it on its page or with Stop (Stoppen) on the overview of Spine"
     assert quit_it in thalamus_hint
-    [uninstall] = [line for line in _code_lines() if "@('tool', 'uninstall', 'thalamus')" in line]
+    [uninstall] = [line for line in _code_lines() if "@('tool', 'uninstall', 'drthimble-thalamus')" in line]
     assert quit_it in uninstall, uninstall
     hint = re.search(r'^\s*\$installHint = "(.*)"$', code, re.MULTILINE).group(1)
     assert ("quit Spine first with Quit -> Cancel the run and quit "
             "(Beenden -> Lauf abbrechen und beenden)") in hint
-    assert ('remove the installation with `"$uv`" tool uninstall spine and run this script '
+    assert ('remove the installation with `"$uv`" tool uninstall drthimble-spine and run this script '
             'again') in hint
     # The same for the uninstall, which a file in use stops as well.
-    [uninstall] = [line for line in _code_lines() if "@('tool', 'uninstall', 'spine')" in line]
+    [uninstall] = [line for line in _code_lines() if "@('tool', 'uninstall', 'drthimble-spine')" in line]
     assert "'If Windows reported a file in use, a run of Spine may still be going on" in uninstall
     [thalamus] = [line for line in _code_lines()
-                  if "@('tool', 'uninstall', 'thalamus')" in line]
+                  if "@('tool', 'uninstall', 'drthimble-thalamus')" in line]
     assert "'If Windows reported a file in use, Thalamus may still be running" in thalamus
     assert code.index("Stop-Thalamus $bin\n        $tools = ") < code.index(
-        "@('tool', 'uninstall', 'thalamus')")
+        "@('tool', 'uninstall', 'drthimble-thalamus')")
     helper = code[code.index("function Invoke-Native"):code.index("function Find-Wheel")]
     assert "[string]$Hint" in helper
     told, hinted = helper.index('WriteLine("install.ps1: $reason")'), helper.index("Die $Hint")
@@ -279,7 +279,7 @@ def test_ps1_greets_with_the_full_name():
 
 
 def test_ps1_wheel_version_is_the_release_only():
-    # The wheels carry the build as a local version (spine-2.0.0rc1+26k26p07-...); the messages
+    # The wheels carry the build as a local version (drthimble_spine-2.0.0rc1+26k26p07-...); the messages
     # show the release only, the greeting names the build.
     body = _function_body("Get-WheelVersion")
     assert "-replace '\\+.*$', ''" in body
