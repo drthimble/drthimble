@@ -6,9 +6,9 @@ holds. Dr.Thimble itself has no version (see [Versions](docs/versions.md)); a zi
 
 | Build | Spine | Thalamus | Notes |
 |---|---|---|---|
-| (the first public zip, unreleased) | 2.0.0 | 2.0.0 | First public release. |
+| 26l23n12 | 2.0.0 | 2.0.0 | First public release. |
 
-## Unreleased
+## 26l23n12 (2026-12-23)
 
 - The wheels are `drthimble_spine-…` and `drthimble_thalamus-…`, and the uv tools
   `drthimble-spine` and `drthimble-thalamus`, as Spine and Thalamus now call their packages.
