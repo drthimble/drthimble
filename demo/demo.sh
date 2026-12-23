@@ -1,23 +1,22 @@
 #!/bin/bash
-# The demo instance of Spine and Thalamus for the README screenshots: invented chats, a demo
+# The demo instance of Spine and Thalamus for the tours in the READMEs: invented chats, a demo
 # user, nothing of yours. See README.md in this folder.
 #
 #   demo.sh setup     make the demo folder, the chats, the wiki; enrich and sync (needs the LLM)
 #   demo.sh start     start the forwarders and both apps
-#   demo.sh capture   take the screenshots into $DEMO_DIR/shots, cut to their content
+#   demo.sh record [settings|thalamus|memory]
+#                     record the tours (without a name: all) as GIFs into $DEMO_DIR/shots; memory
+#                     decides an approval and a fact, so it comes last
 #   demo.sh stop      stop both apps and the forwarders
 #   demo.sh clean     stop, then delete the demo folder
 #
 # DEMO_DIR (default /Users/Shared/drthimble-demo), SPINE and THALAMUS (the checkouts, default
-# next to this repository), HINDSIGHT_UPSTREAM and LLM_UPSTREAM (host:port, for setup and start),
-# WIDTH and HEIGHT (default 1280 and 800).
+# next to this repository), HINDSIGHT_UPSTREAM and LLM_UPSTREAM (host:port, for setup and start).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 DEMO_DIR=${DEMO_DIR:-/Users/Shared/drthimble-demo}
 SPINE=${SPINE:-$HERE/../../spine}
 THALAMUS=${THALAMUS:-$HERE/../../thalamus}
-WIDTH=${WIDTH:-1280}; HEIGHT=${HEIGHT:-800}
-CHROME=${CHROME:-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}
 
 spine() { (cd "$SPINE" && uv run --frozen --extra app "$@" --config "$DEMO_DIR/spine.toml"); }
 thalamus_app() { (cd "$THALAMUS" && uv run --frozen thalamus app --config "$DEMO_DIR/thalamus/thalamus.toml" "$@"); }
@@ -35,6 +34,30 @@ forwarders() {
   sleep 1
 }
 
+# Thalamus' part, made anew on every start: the wikis as bare repositories over http on 127.0.0.1
+# (it reads a wiki only from a forge), its config, and the demo user before the app makes one
+# named after the account of this computer.
+thalamus_setup() {
+  rm -rf "$DEMO_DIR/served" "$DEMO_DIR/thalamus"
+  mkdir -p "$DEMO_DIR/served/demo" "$DEMO_DIR/thalamus" "$DEMO_DIR/run"
+  {
+    printf 'include = ["%s"]\n\n[server]\nhost = "127.0.0.1"\nport = 47218\n' "$DEMO_DIR/spine.toml"
+    for w in facts home; do
+      git clone -q --bare "$DEMO_DIR/wikis/$w" "$DEMO_DIR/served/demo/$w.git"
+      git -C "$DEMO_DIR/served/demo/$w.git" update-server-info
+      printf '\n[wikis.%s]\nweb_url = "http://127.0.0.1:47304/demo/%s"\nforge = "forgejo"\nbranch = "%s"\n' \
+        "$w" "$w" "$(git -C "$DEMO_DIR/wikis/$w" symbolic-ref --short HEAD)"
+    done
+    printf '\n[sources.facts_wiki]\nwiki = "facts"\ntrust = "curated"\npurpose = "%s"\n' \
+      "Curated facts: check here first before stating a hard fact."
+    printf '\n[sources.home_wiki]\nwiki = "home"\npurpose = "Summaries of the AI chats, by topic."\n'
+  } >"$DEMO_DIR/thalamus/thalamus.toml"
+  (cd "$THALAMUS" && uv run --frozen python "$HERE/demo_users.py" "$DEMO_DIR/thalamus/thalamus.db")
+  nohup python3 -m http.server 47304 --bind 127.0.0.1 --directory "$DEMO_DIR/served" \
+    >"$DEMO_DIR/run/wikis.log" 2>&1 &
+  echo $! >"$DEMO_DIR/run/wikis.pid"
+}
+
 case "${1:-}" in
 setup)
   for s in hindsight-token llm-api-key; do
@@ -43,25 +66,27 @@ setup)
   forwarders
   rm -rf "$DEMO_DIR/knowledge" "$DEMO_DIR/wikis" "$DEMO_DIR/exports" "$DEMO_DIR/thalamus"
   cp "$HERE/spine.toml" "$HERE/tags.txt" "$DEMO_DIR/"
-  mkdir -p "$DEMO_DIR/thalamus"
-  printf '# Demo instance for the screenshots.\ninclude = ["%s"]\n\n[server]\nhost = "127.0.0.1"\nport = 47218\n' \
-    "$DEMO_DIR/spine.toml" >"$DEMO_DIR/thalamus/thalamus.toml"
   python3 "$HERE/make_chats.py" "$DEMO_DIR/exports"
   spine spine wiki init --sink home
-  # A page a person wrote, next to the pages Spine writes; its tag makes it a source of a topic.
-  cp -R "$HERE/pages/." "$DEMO_DIR/wikis/home/"
-  git -C "$DEMO_DIR/wikis/home" add -A
-  git -C "$DEMO_DIR/wikis/home" -c user.name="Demo User" -c user.email=demo@example.com commit -qm "My sourdough bread"
+  spine spine wiki init --sink family --pages no
+  spine spine wiki init --sink facts --accepts facts
+  # Pages a person wrote: in the home wiki a source of the topic of its tag, in the facts wiki
+  # one that a chat contradicts.
+  for w in home facts; do
+    cp -R "$HERE/pages/$w/." "$DEMO_DIR/wikis/$w/"
+    git -C "$DEMO_DIR/wikis/$w" add -A
+    git -C "$DEMO_DIR/wikis/$w" -c user.name="Demo User" -c user.email=demo@example.com commit -qm "My pages"
+  done
   spine spine run --enrich
   # A small model names one topic in two ways at first; with the labels of the first run in
   # its vocabulary, a second enrichment brings them together, and relabel moves the chat files.
   spine spine enrich --all
-  spine spine wiki relabel
-  (cd "$THALAMUS" && uv run --frozen python "$HERE/demo_users.py" "$DEMO_DIR/thalamus/thalamus.db")
+  spine spine wiki relabel --sink home
+  spine spine sync  # the facts of the second enrichment
   ;;
 start)
   forwarders
-  mkdir -p "$DEMO_DIR/run"
+  thalamus_setup
   (cd "$SPINE" && nohup uv run --frozen --extra app spine-app --config "$DEMO_DIR/spine.toml" --no-browser \
     >"$DEMO_DIR/run/spine-app.log" 2>&1 &)
   (cd "$THALAMUS" && nohup uv run --frozen thalamus app --config "$DEMO_DIR/thalamus/thalamus.toml" --no-browser \
@@ -69,18 +94,18 @@ start)
   for i in $(seq 20); do spine spine-app --url >/dev/null 2>&1 && thalamus_app --url >/dev/null 2>&1 && break; sleep 1; done
   echo "demo.sh: both apps run"
   ;;
-capture)
-  rm -rf "$DEMO_DIR/chrome-profile"; mkdir -p "$DEMO_DIR/shots"
-  su=$(spine spine-app --url); tu=$(thalamus_app --url)
-  # preferredColorScheme=1 is light, also on a Mac in dark mode.
-  shot() { "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
-    --blink-settings=preferredColorScheme=1 \
-    --user-data-dir="$DEMO_DIR/chrome-profile" --window-size="$WIDTH,$HEIGHT" --virtual-time-budget=6000 \
-    --screenshot="$DEMO_DIR/shots/$1.png" "$2" 2>/dev/null; }
-  shot spine-overview "$su"
-  shot spine-chats "${su%%/start*}/chats"
-  shot thalamus-overview "$tu"
-  uv run --no-project --with pillow python "$HERE/crop.py" "$DEMO_DIR"/shots/*.png
+record)
+  mkdir -p "$DEMO_DIR/shots"
+  record() { uv run --no-project --with playwright --with markdown python "$HERE/record.py" \
+    "$1" "$2" "$DEMO_DIR/wikis" "$DEMO_DIR/shots/$3.gif"; }
+  for tour in ${2:-settings thalamus memory}; do
+    case $tour in
+      thalamus) record thalamus "$(thalamus_app --url)" thalamus-tour ;;
+      settings) record settings "$(spine spine-app --url)" spine-settings ;;
+      memory) record memory "$(spine spine-app --url)" spine-tour ;;
+      *) echo "demo.sh: no tour $tour" >&2; exit 2 ;;
+    esac
+  done
   ;;
 stop)
   spine spine-app --quit || true
@@ -92,5 +117,5 @@ clean)
   rm -rf "$DEMO_DIR"
   echo "demo.sh: $DEMO_DIR removed; the banks demo and demo_summaries stay on Hindsight"
   ;;
-*) sed -n '2,15p' "$0"; exit 2 ;;
+*) sed -n '2,14p' "$0"; exit 2 ;;
 esac
