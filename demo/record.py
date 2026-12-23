@@ -1,10 +1,14 @@
-"""Record the tour of the demo as a GIF: from a chat to the memory, in Spine's app.
+"""Record a tour of the demo as a GIF.
 
-Usage: record.py SPINE_URL WIKIS OUT.gif (demo.sh record calls it). Needs Google Chrome, driven by
-playwright, and ffmpeg. It clicks "Approve" and "Yes" for real, so the demo has to be set up
-anew before the next recording. The wiki pages are Markdown files; they are shown as a forge
-would show them, as plain HTML."""
+Usage: record.py TOUR APP_URL WIKIS OUT.gif (demo.sh record calls it), where TOUR is one of
+  memory    Spine: from a chat to the memory. Clicks "Approve" and "Yes" for real, so the demo has
+            to be set up anew before the next recording. The wiki pages are Markdown files; they
+            are shown as a forge would show them, as plain HTML.
+  settings  Spine: what can be set. Saves nothing.
+  thalamus  Thalamus: sources, trust, rights, a client's token (thrown away with the demo).
+Needs Google Chrome, driven by playwright, and ffmpeg."""
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -68,6 +72,33 @@ class Tour:
             self.shot(1 / FPS)
         self.shot(0.4)
 
+    def show(self, target, text: str, seconds: float, top: int = 90) -> None:
+        """Scroll until `target` is `top` pixels below the window's top, in steps, then say `text`."""
+        self.text = text
+        way = target.bounding_box()["y"] - top
+        for _ in range(5):
+            self.page.mouse.wheel(0, way / 5)
+            self.page.wait_for_timeout(60)
+            self.shot(1 / FPS)
+        self.shot(seconds)
+
+    def unfold(self, target) -> None:
+        """Click the head of a fold (`details`), pointer first."""
+        self.move(target)
+        target.click()
+        self.page.wait_for_timeout(250)
+
+    def fold(self, name: str):
+        """The card with this heading, a `details` of its own."""
+        return self.page.locator("details.fold", has=self.page.locator("summary", has_text=re.compile(rf"^\s*{name}"))).first
+
+    def card(self, name: str):
+        return self.fold(name).locator("summary").first
+
+    def go(self, url: str, text: str, seconds: float) -> None:
+        self.page.goto(url, wait_until="networkidle")
+        self.say(text, seconds)
+
     def click(self, target) -> None:
         self.move(target)
         target.click()
@@ -91,52 +122,113 @@ class Tour:
                                "[b][p]paletteuse=dither=none:diff_mode=rectangle"), str(out)], check=True)
 
 
-def main(url: str, wikis: Path, out: Path) -> None:
-    base = url.split("/start")[0]
+def memory(tour: Tour, base: str, wikis: Path) -> None:
+    page = tour.page
+    tour.say("Your AI chats from every tool, collected in one place", 3)
+
+    tour.go(f"{base}/approvals", "You decide which chats a shared wiki gets", 2.5)
+    family = page.locator("#sink-family")
+    tour.click(family.get_by_role("link", name="Sourdough: when is the dough ready?"))
+    page.mouse.wheel(0, 330)  # past the front matter, to the summary
+    page.wait_for_timeout(300)
+    tour.say("Every chat gets a title, tags and a summary", 3)
+    page.goto(f"{base}/approvals", wait_until="networkidle")
+    row = page.locator("#sink-family tr", has_text="Sourdough: when is the dough ready?")
+    tour.text = "Approve it"
+    tour.click(row.locator("input[type=checkbox]"))
+    tour.click(page.locator("#sink-family").get_by_role("button", name="Approve selected"))
+    time.sleep(4)
+    page.goto(f"{base}/approvals", wait_until="networkidle")
+    tour.shot(1.2)
+
+    page.goto(f"{base}/facts", wait_until="networkidle")
+    proposal = page.locator("form.proposal", has_text="03:30").first
+    proposal.scroll_into_view_if_needed()
+    tour.say("A chat contradicts a page you wrote? Spine proposes the edit (beta)", 3.5)
+    tour.text = "Nothing is written without your yes"
+    tour.click(proposal.get_by_role("button", name="Yes"))
+    time.sleep(5)
+    facts = wikis / "facts"
+    tour.file(facts, facts / "homelab" / "backup.md")
+    tour.say("Your page is up to date", 3)
+
+    home = wikis / "home"
+    tour.file(home, next(p for p in sorted((home / "cooking").glob("sourdough-*.md"))))
+    tour.say("And every topic gets a wiki page of its own, with its sources", 4)
+
+
+def settings(tour: Tour, base: str, wikis: Path) -> None:
+    page = tour.page
+    tour.go(f"{base}/settings/sources", "Sources: where your chats come from", 1.5)
+    tour.unfold(tour.card("Sources"))
+    tour.unfold(page.locator("#source-new > summary"))
+    # The list of a <select> is no part of the page's picture: show it as a box instead.
+    page.locator("#source-new select[name=format]").evaluate(
+        "e => { e.size = e.options.length; e.style.height = 'auto'; e.style.backgroundImage = 'none' }")
+    tour.say("ChatGPT, claude.ai, Claude Code, OpenWebUI and more", 3)
+
+    tour.go(f"{base}/settings/processing", "Processing: your tags and your language model", 1.5)
+    tour.unfold(tour.card("Tags"))
+    tour.say("Your own tags sort the chats", 2)
+    tour.card("Tags").click()
+    tour.unfold(tour.card("Language model"))
+    tour.show(tour.card("Language model"), "Any OpenAI-compatible model, local or hosted", 3)
+
+    tour.go(f"{base}/settings/sinks", "Sinks: where your chats go, wikis and Hindsight banks", 2)
+    tour.unfold(tour.card("Wiki"))
+    tour.show(tour.card("Wiki"), "As many wikis as you like, for yourself or shared", 2.5)
+    tour.unfold(tour.fold("Wiki").locator("details.edit > summary").nth(1))
+    tour.say("Each with its own rules: summaries or facts, topic pages, agents", 3)
+    tour.card("Wiki").evaluate("e => e.parentElement.open = false")
+    tour.unfold(tour.card("Hindsight"))
+    tour.unfold(tour.fold("Hindsight").locator("details.edit > summary").nth(1))
+    tour.show(tour.card("Hindsight"), "Banks: whole chats or summaries, by tag, automatic or approved by you", 4)
+
+    tour.go(f"{base}/settings/data", "Backup, restore, and Thalamus for your AI clients", 1)
+    tour.unfold(tour.card("Backup"))
+    tour.shot(3)
+
+
+def thalamus(tour: Tour, base: str, wikis: Path) -> None:
+    page = tour.page
+    tour.go(f"{base}/overview", "Thalamus: one endpoint for all your AI agents", 3)
+
+    tour.go(f"{base}/sources", "Sources: what your agents may ask", 1.5)
+    tour.unfold(tour.card("Wiki"))
+    tour.unfold(tour.card("Hindsight"))
+    tour.show(tour.card("Wiki"), "Your wikis and memory banks, each with a trust level", 4)
+    tour.unfold(tour.fold("Wiki").locator("details.edit > summary").first)
+    tour.say("You set how far agents should trust each one", 3)
+
+    tour.go(f"{base}/users/user/demo", "Users: who may read what, and who may write", 3.5)
+
+    tour.go(f"{base}/access", "Access: every client gets a token of its own", 1.5)
+    tour.unfold(tour.card("Claude Code"))
+    tour.unfold(page.locator("#new-token-claude_code > summary"))
+    form = page.locator("#new-token-claude_code")
+    form.get_by_label("Name of the token").fill("workstation")
+    tour.click(form.get_by_role("button", name="Create token"))
+    page.mouse.wheel(0, -5000)
+    page.wait_for_timeout(300)
+    tour.say("Copy the command, and Claude Code is connected", 4)
+
+
+TOURS = {"memory": memory, "settings": settings, "thalamus": thalamus}
+
+
+def main(name: str, url: str, wikis: Path, out: Path) -> None:
     with sync_playwright() as play, tempfile.TemporaryDirectory() as folder:
         browser = play.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT}, color_scheme="light",
                                 locale="en-US")
-        tour = Tour(page, Path(folder))
+        page.set_default_timeout(8000)
         page.goto(url, wait_until="networkidle")
-        tour.say("Your AI chats from every tool, collected in one place", 3)
-
-        page.goto(f"{base}/approvals", wait_until="networkidle")
-        family = page.locator("#sink-family")
-        family.scroll_into_view_if_needed()
-        tour.say("You decide which chats a shared wiki gets", 2.5)
-        tour.click(family.get_by_role("link", name="Sourdough: when is the dough ready?"))
-        page.mouse.wheel(0, 330)  # past the front matter, to the summary
-        page.wait_for_timeout(300)
-        tour.say("Every chat gets a title, tags and a summary", 3)
-        page.goto(f"{base}/approvals", wait_until="networkidle")
-        row = page.locator("#sink-family tr", has_text="Sourdough: when is the dough ready?")
-        tour.text = "Approve it"
-        tour.click(row.locator("input[type=checkbox]"))
-        tour.click(page.locator("#sink-family").get_by_role("button", name="Approve selected"))
-        time.sleep(4)
-        page.goto(f"{base}/approvals", wait_until="networkidle")
-        tour.shot(1.2)
-
-        page.goto(f"{base}/facts", wait_until="networkidle")
-        proposal = page.locator("form.proposal", has_text="03:30").first
-        proposal.scroll_into_view_if_needed()
-        tour.say("A chat contradicts a page you wrote? Spine proposes the edit (beta)", 3.5)
-        tour.text = "Nothing is written without your yes"
-        tour.click(proposal.get_by_role("button", name="Yes"))
-        time.sleep(5)
-        facts = wikis / "facts"
-        tour.file(facts, facts / "homelab" / "backup.md")
-        tour.say("Your page is up to date", 3)
-
-        home = wikis / "home"
-        topic = next(p for p in sorted((home / "cooking").glob("sourdough-*.md")))
-        tour.file(home, topic)
-        tour.say("And every topic gets a wiki page of its own, with its sources", 4)
+        tour = Tour(page, Path(folder))
+        TOURS[name](tour, url.split("/start")[0], wikis)
         browser.close()
         tour.write(out)
     print(f"{out}: {sum(s for _, s in tour.shots):.0f} s, {out.stat().st_size // 1024} KB")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]))
+    main(sys.argv[1], sys.argv[2], Path(sys.argv[3]), Path(sys.argv[4]))

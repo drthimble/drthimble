@@ -1,8 +1,8 @@
-# Demo for the screenshots
+# Demo for the tours in the READMEs
 
-The pictures in the READMEs come from a demo instance of Spine and Thalamus: invented chats, a
-demo user `demo`, nothing of a real person. `demo.sh` builds it, starts it, takes the pictures
-and removes it again, so they can be made anew after every release.
+The GIFs in the READMEs come from a demo instance of Spine and Thalamus: invented chats, a demo
+user `demo`, nothing of a real person. `demo.sh` builds it, starts it, records the tours and
+removes it again, so they can be made anew after every release.
 
 What it needs:
 
@@ -13,21 +13,24 @@ What it needs:
   `127.0.0.1`, so the pictures show no address of a network;
 - their keys in `$DEMO_DIR/secrets/hindsight-token` and `$DEMO_DIR/secrets/llm-api-key`
   (`DEMO_DIR` is `/Users/Shared/drthimble-demo` unless set);
-- Google Chrome, which takes the pictures headless, light, at twice the size;
-- ffmpeg, for the GIF.
+- Google Chrome, which `record.py` drives headless and light, and ffmpeg.
 
 ```bash
 export HINDSIGHT_UPSTREAM=host:port LLM_UPSTREAM=host:port
-demo/demo.sh setup      # chats, wiki, enrichment, banks demo and demo_summaries, demo user
-demo/demo.sh start
-demo/demo.sh capture    # $DEMO_DIR/shots/*.png, 1280 x 800 (WIDTH, HEIGHT)
-demo/demo.sh record     # $DEMO_DIR/shots/spine-tour.gif, about 25 seconds
+demo/demo.sh setup      # chats, wikis, enrichment, banks demo and demo_summaries
+demo/demo.sh start      # both apps; Thalamus' config, wikis and demo user are made anew
+demo/demo.sh record     # all tours, $DEMO_DIR/shots/*.gif; or one: record settings
 demo/demo.sh clean      # stops everything and deletes $DEMO_DIR
 ```
 
-`capture` cuts the white below the content (`crop.py`). The READMEs show
-`spine-tour.gif` (Spine's `docs/images/`) and `thalamus-overview.png` (Thalamus'
-`docs/images/`): copy them there and commit them in each repository.
+| Tour | File | Shown in |
+|---|---|---|
+| `memory` | `spine-tour.gif` | Spine's and Dr.Thimble's README |
+| `settings` | `spine-settings.gif` | Spine's README |
+| `thalamus` | `thalamus-tour.gif` | Thalamus' README |
+
+Copy them into `docs/images/` of Spine and Thalamus and commit them there. The token the
+Thalamus tour shows is a demo one: it goes with the demo folder.
 
 The banks `demo` and `demo_summaries` stay on the Hindsight server; delete them there when
 they are no longer needed. `make_chats.py` holds the invented chats; they are dated back from
