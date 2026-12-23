@@ -1,4 +1,4 @@
-"""Record a tour of the demo as a GIF.
+"""Record a tour of the demo as a GIF, and its scenes as still pictures with a page that shows them.
 
 Usage: record.py TOUR APP_URL WIKIS OUT.gif (demo.sh record calls it), where TOUR is one of
   memory    Spine: from a chat to the memory. Clicks "Approve" and "Yes" for real, so the demo has
@@ -6,9 +6,12 @@ Usage: record.py TOUR APP_URL WIKIS OUT.gif (demo.sh record calls it), where TOU
             are shown as a forge would show them, as plain HTML.
   settings  Spine: what can be set. Saves nothing.
   thalamus  Thalamus: sources, trust, rights, a client's token (thrown away with the demo).
+Next to OUT.gif it writes the folder OUT/ (01.png, 02.png, ...) and OUT.md, the same tour step by
+step: nobody can stop a GIF to look closer. The three belong together (demo.sh copy).
 Needs Google Chrome, driven by playwright, and ffmpeg."""
 
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +23,7 @@ from playwright.sync_api import sync_playwright
 
 WIDTH, HEIGHT = 1200, 750
 FPS = 10
+SCENE = 2  # seconds: a picture shown at least this long is a scene, and becomes a still
 OVERLAY = """([text, x, y]) => {
   let c = document.getElementById('tour-caption');
   if (!c) {
@@ -49,6 +53,7 @@ class Tour:
     def __init__(self, page, folder: Path):
         self.page, self.folder = page, folder
         self.shots: list[tuple[Path, float]] = []
+        self.scenes: dict[str, Path] = {}  # caption -> its last still
         self.x, self.y, self.text = WIDTH * 0.6, HEIGHT * 0.6, ""
 
     def shot(self, seconds: float) -> None:
@@ -56,6 +61,10 @@ class Tour:
         path = self.folder / f"{len(self.shots):04d}.png"
         self.page.screenshot(path=path)
         self.shots.append((path, seconds))
+        if seconds >= SCENE:
+            still = self.folder / f"scene-{path.name}"
+            self.page.screenshot(path=still, style="#tour-caption, #tour-pointer { display: none }")
+            self.scenes[self.text] = still
 
     def say(self, text: str, seconds: float) -> None:
         self.text = text
@@ -120,6 +129,23 @@ class Tour:
                         "-vf", (f"fps={FPS},scale=1000:-1:flags=lanczos,split[a][b];"
                                "[a]palettegen=max_colors=96:stats_mode=diff[p];"
                                "[b][p]paletteuse=dither=none:diff_mode=rectangle"), str(out)], check=True)
+
+    def write_stills(self, out: Path, title: str) -> None:
+        """The scenes as OUT/NN.png and the page OUT.md, which expects both under images/."""
+        name = out.stem
+        folder = out.with_suffix("")
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        page = [f"# {title}, step by step", "",
+                f"The scenes of [the moving tour](images/{name}.gif) as still pictures, to look at as long as",
+                "you like. A click on a picture shows it larger. The chats and the user are invented.", ""]
+        for number, (text, still) in enumerate(self.scenes.items(), 1):
+            picture = f"{number:02d}.png"
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(still), "-vf",
+                            ("scale=1600:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];"
+                             "[b][p]paletteuse=dither=none"), str(folder / picture)], check=True)
+            page += [f"## {number}. {text}", "", f"![{text}](images/{name}/{picture})", ""]
+        out.with_suffix(".md").write_text("\n".join(page), encoding="utf-8")
 
 
 def memory(tour: Tour, base: str, wikis: Path) -> None:
@@ -213,21 +239,25 @@ def thalamus(tour: Tour, base: str, wikis: Path) -> None:
     tour.say("Copy the command, and Claude Code is connected", 4)
 
 
-TOURS = {"memory": memory, "settings": settings, "thalamus": thalamus}
+TOURS = {"memory": (memory, "A tour of Spine's app"),
+         "settings": (settings, "A tour of Spine's settings"),
+         "thalamus": (thalamus, "A tour of Thalamus' app")}
 
 
 def main(name: str, url: str, wikis: Path, out: Path) -> None:
     with sync_playwright() as play, tempfile.TemporaryDirectory() as folder:
         browser = play.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT}, color_scheme="light",
-                                locale="en-US")
+                                locale="en-US", device_scale_factor=2)
         page.set_default_timeout(8000)
         page.goto(url, wait_until="networkidle")
         tour = Tour(page, Path(folder))
-        TOURS[name](tour, url.split("/start")[0], wikis)
+        run, title = TOURS[name]
+        run(tour, url.split("/start")[0], wikis)
         browser.close()
         tour.write(out)
-    print(f"{out}: {sum(s for _, s in tour.shots):.0f} s, {out.stat().st_size // 1024} KB")
+        tour.write_stills(out, title)
+    print(f"{out}: {sum(s for _, s in tour.shots):.0f} s, {out.stat().st_size // 1024} KB, {len(tour.scenes)} stills")
 
 
 if __name__ == "__main__":

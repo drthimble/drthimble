@@ -6,7 +6,9 @@
 #   demo.sh start     start the forwarders and both apps
 #   demo.sh record [settings|thalamus|memory]
 #                     record the tours (without a name: all) as GIFs into $DEMO_DIR/shots; memory
-#                     decides an approval and a fact, so it comes last
+#                     decides an approval and a fact, so it comes last. Each comes with its
+#                     scenes as still pictures and a page that shows them, step by step
+#   demo.sh copy      copy what was recorded into docs/ of the checkouts of Spine and Thalamus
 #   demo.sh stop      stop both apps and the forwarders
 #   demo.sh clean     stop, then delete the demo folder
 #
@@ -81,8 +83,10 @@ setup)
   # A small model names one topic in two ways at first; with the labels of the first run in
   # its vocabulary, a second enrichment brings them together, and relabel moves the chat files.
   spine spine enrich --all
-  spine spine wiki relabel --sink home
-  spine spine sync  # the facts of the second enrichment
+  # Now and then the model names a source a topic page does not have: Spine refuses that page and
+  # reports a failure; the next sync writes it anew.
+  spine spine wiki relabel --sink home || true
+  spine spine sync || spine spine sync  # the facts of the second enrichment
   ;;
 start)
   forwarders
@@ -107,6 +111,16 @@ record)
     esac
   done
   ;;
+copy)
+  for pair in "spine-tour $SPINE" "spine-settings $SPINE" "thalamus-tour $THALAMUS"; do
+    name=${pair%% *} docs="${pair#* }/docs"
+    [ -f "$DEMO_DIR/shots/$name.md" ] || { echo "demo.sh: $name is not recorded, skipped"; continue; }
+    rm -rf "$docs/images/$name"
+    cp -R "$DEMO_DIR/shots/$name" "$DEMO_DIR/shots/$name.gif" "$docs/images/"
+    cp "$DEMO_DIR/shots/$name.md" "$docs/"
+    echo "demo.sh: $docs/$name.md"
+  done
+  ;;
 stop)
   spine spine-app --quit || true
   thalamus_app --quit || true
@@ -117,5 +131,5 @@ clean)
   rm -rf "$DEMO_DIR"
   echo "demo.sh: $DEMO_DIR removed; the banks demo and demo_summaries stay on Hindsight"
   ;;
-*) sed -n '2,14p' "$0"; exit 2 ;;
+*) sed -n '2,16p' "$0"; exit 2 ;;
 esac

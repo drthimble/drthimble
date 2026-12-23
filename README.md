@@ -5,7 +5,9 @@ with one script: [Spine](https://github.com/drthimble/spine) collects your chats
 Claude and other AI tools, and [Thalamus](https://github.com/drthimble/thalamus) lets your AI
 clients look things up in them. No Python setup needed.
 
-![A tour of Spine's app: approve a chat for a shared wiki, confirm an edit Spine proposes, and the topic page it writes](https://raw.githubusercontent.com/drthimble/spine/main/docs/images/spine-tour.gif)
+[![A tour of Spine's app: approve a chat for a shared wiki, confirm an edit Spine proposes, and the topic page it writes](https://raw.githubusercontent.com/drthimble/spine/main/docs/images/spine-tour.gif)](https://github.com/drthimble/spine/blob/main/docs/spine-tour.md)
+
+Too fast? [The same tour, step by step](https://github.com/drthimble/spine/blob/main/docs/spine-tour.md).
 
 In full: Dr. Thaddeus C. Thimble's Marvellous Remembering Engine. It runs on macOS and Windows,
 and on Linux without a shortcut.

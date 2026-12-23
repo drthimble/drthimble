@@ -20,6 +20,7 @@ export HINDSIGHT_UPSTREAM=host:port LLM_UPSTREAM=host:port
 demo/demo.sh setup      # chats, wikis, enrichment, banks demo and demo_summaries
 demo/demo.sh start      # both apps; Thalamus' config, wikis and demo user are made anew
 demo/demo.sh record     # all tours, $DEMO_DIR/shots/*.gif; or one: record settings
+demo/demo.sh copy       # the recorded tours into docs/ of Spine and Thalamus
 demo/demo.sh clean      # stops everything and deletes $DEMO_DIR
 ```
 
@@ -29,7 +30,10 @@ demo/demo.sh clean      # stops everything and deletes $DEMO_DIR
 | `settings` | `spine-settings.gif` | Spine's README |
 | `thalamus` | `thalamus-tour.gif` | Thalamus' README |
 
-Copy them into `docs/images/` of Spine and Thalamus and commit them there. The token the
+Each tour also comes as a page of still pictures, for those who want to look closer:
+`docs/spine-tour.md` with `docs/images/spine-tour/`, and so on. The READMEs link their GIF to that
+page. `demo.sh copy` puts the GIF, the pictures and the page into Spine and Thalamus; commit them
+there together. The token the
 Thalamus tour shows is a demo one: it goes with the demo folder.
 
 The banks `demo` and `demo_summaries` stay on the Hindsight server; delete them there when
