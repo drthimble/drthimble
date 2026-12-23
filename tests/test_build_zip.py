@@ -894,6 +894,20 @@ def test_build_number(when, expected):
     assert build_zip.build_number(when) == expected
 
 
+@pytest.mark.parametrize("when", [datetime(2026, 1, 1, 0, 0), datetime(2026, 12, 31, 23, 59)])
+def test_the_build_can_be_given(when):
+    build = build_zip.build_number(when)
+    assert build_zip.build_argument(build) == build
+
+
+@pytest.mark.parametrize("text", ["", "2.0.0", "26m01a00", "26a32a00", "26a01y00", "26a01a60",
+                                  "26k26p07x", "26K26P07", "../x"])
+def test_no_other_text_is_a_build(text, capsys):
+    with pytest.raises(SystemExit):
+        build_zip.main(["--spine", "s", "--thalamus", "t", "--build", text])
+    assert "is no build number" in capsys.readouterr().err
+
+
 def test_build_numbers_sort_in_time():
     # Across a day, a month, a year and from 23:59 to 00:00: sorted as text is sorted in time.
     ds = [datetime(2026, 12, 31, 23, 59), datetime(2027, 1, 1, 0, 0), datetime(2026, 9, 30, 9, 5),

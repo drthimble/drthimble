@@ -12,7 +12,8 @@ shortcut).
 This repository holds no program of its own: it holds the installers, the icon and the script
 that builds the zip users install from.
 
-- **Users:** extract the zip, run `sh install.sh` (macOS, Linux) or double-click
+- **Users:** download the zip of the
+  [latest release](https://github.com/drthimble/drthimble/releases/latest), extract it, run `sh install.sh` (macOS, Linux) or double-click
   `install.cmd` (Windows), then start **Dr.Thimble**. See [Install](#install).
 - **Maintainers:** `python3 build_zip.py --spine PATH --thalamus PATH` builds the zip. See
   [Documentation](#documentation) and [Development](#development).
@@ -31,7 +32,8 @@ Both read the same connection blocks; Spine can start Thalamus, and Thalamus can
 
 ## Install
 
-Users install Dr.Thimble from `DrThimble-<build>.zip`. It holds one folder,
+Users install Dr.Thimble from `DrThimble-<build>.zip`: download it from the
+[latest release](https://github.com/drthimble/drthimble/releases/latest). It holds one folder,
 `DrThimble-<build>/`, with Spine's wheel, the wheel of Thalamus, the versions of the packages
 each of them locked (`spine-constraints.txt`, `thalamus-constraints.txt`), `install.sh` with
 `drthimble.icns` and `drthimble-night.icns` (macOS), `install.cmd` and `install.ps1` with
