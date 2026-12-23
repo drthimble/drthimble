@@ -5,6 +5,15 @@ python3 build_zip.py --spine ../spine --thalamus ../thalamus   # dist/DrThimble-
 python3 build_zip.py --spine ../spine --thalamus ../thalamus --out-dir DIR
 ```
 
+A zip that is published is built on GitHub (`.github/workflows/release.yml`), from a tag:
+
+1. Spine and Thalamus have their release tags `v<release>`.
+2. `CHANGELOG.md` gets a row for the new zip: its build (the local time, see
+   [Versions](versions.md)), the two releases and a note.
+3. The commit with that row goes to `main`, and the tag `build-<build>` onto it. The workflow
+   takes both parts at their tags, builds the zip with `--build <build>` and publishes it as a
+   release with its checksum.
+
 `--spine` and `--thalamus` are both required: a git checkout of Spine and one of Thalamus, each
 checked out at the state that is to ship. There is no zip without both. The script needs git
 and uv on `PATH`.
@@ -15,7 +24,7 @@ stops with rc 2; the out folder is then not touched, and nothing is left in the 
 folder. The checks that need no uv come first, so that uv does not run while one of them fails:
 
 - **The right checkouts:** `--spine` is a folder whose `pyproject.toml` names the project
-  `spine` in `[project]`, `--thalamus` one that names `thalamus`.
+  `drthimble-spine` in `[project]`, `--thalamus` one that names `drthimble-thalamus`.
 - **One Python:** the floor of `requires-python` (`>=X.Y`) in both checkouts is exactly the
   Python that `install.sh` and `install.ps1` pin (`3.14`), and the two installers pin the same
   one. When Spine or Thalamus moves to another Python, the pin in both installers moves with it,

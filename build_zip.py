@@ -133,6 +133,13 @@ def build_number(when: datetime) -> str:
             f"{chr(ord('a') + when.hour)}{when.minute:02d}")
 
 
+def build_argument(text: str) -> str:
+    """text, when it has the form of a build number (build_number): --build takes no other."""
+    if re.fullmatch(r"[0-9]{2}[a-l](0[1-9]|[12][0-9]|3[01])[a-x][0-5][0-9]", text) is None:
+        raise argparse.ArgumentTypeError(f"{text!r} is no build number (e.g. 26k26p07)")
+    return text
+
+
 def _git(checkout: Path, *args: str) -> bytes:
     """The output of git -C checkout <args>. Raises RuntimeError, in one line with git's own
     reason, when git is missing or fails (e.g. checkout is no git checkout). Without optional
@@ -554,6 +561,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="a checkout of Thalamus, whose wheel goes into the zip")
     parser.add_argument("--out-dir", type=Path, default=ROOT / "dist",
                         help="where the zip goes (default: dist/ next to this script)")
+    parser.add_argument("--build", type=build_argument, metavar="BUILD",
+                        help="the zip's build number, e.g. 26k26p07 (default: the local time); "
+                             "the release takes it from its tag build-<build>")
     args = parser.parse_args(argv)
     # (shown name, project name, path as given, path) of each checkout, in build order.
     checkouts = [("Spine", "spine", args.spine, args.spine.resolve()),
@@ -605,7 +615,7 @@ def main(argv: list[str] | None = None) -> int:
             commits["drthimble"] += " with uncommitted changes"
     except RuntimeError:
         pass  # not a git checkout (a copy): README.txt says unknown
-    build = build_number(datetime.now())
+    build = args.build or build_number(datetime.now())
     with tempfile.TemporaryDirectory(prefix="drthimble-build-") as tmp:
         # Both exported, their locks found and their releases stamped (in memory) before uv
         # runs, so that uv does not run while such a check fails.

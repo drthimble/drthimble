@@ -15,7 +15,8 @@ zip gets a **build number**.
   as a letter (`a` for January to `l` for December), two digits for the day, the hour as a
   letter (`a` for 0 to `x` for 23) and two digits for the minute: 26.11.2026 at 15:07 gives
   `26k26p07`. It always has eight characters and sorts as text in the order of time. Nothing to
-  raise by hand: every run makes a new one.
+  raise by hand: every run makes a new one, and only a zip to be published gets its number
+  beforehand (`--build`, from its tag).
 
 What fits together is not told by equal releases but by what `build_zip.py` checks (see
 [Building the zip](building.md)): the wiki format's `base`, the connection keys, the
