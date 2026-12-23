@@ -47,7 +47,8 @@ enter the address. Each is optional; an LLM is enough to start with.
 | **[Hindsight](https://github.com/hindsightai/hindsight)**, a memory server | the memory banks | you use the wikis alone |
 | **An embedding server and a reranker** | Thalamus' wiki search by meaning, and `memory_search_all`, one search across all sources | the wiki search matches words only, and `memory_search_all` is off |
 
-The wikis also need git (see below).
+The wikis also need git (see below). An example with every model on one computer:
+[everything on one Mac](docs/example-mac.md).
 
 ## Install
 
