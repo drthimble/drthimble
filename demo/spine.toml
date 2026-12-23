@@ -42,7 +42,6 @@ async_sources = ["claude-code"]
 provider         = "wiki"
 repo             = "wikis/home"
 home             = true
-maintain_pages   = true
 language         = "en"
 promote_chats    = 2
 promote_days     = 1

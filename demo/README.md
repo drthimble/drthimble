@@ -29,4 +29,5 @@ demo/demo.sh clean      # stops everything and deletes $DEMO_DIR
 
 The banks `demo` and `demo_summaries` stay on the Hindsight server; delete them there when
 they are no longer needed. `make_chats.py` holds the invented chats; they are dated back from
-the day of the run, so the overview always shows recent ones.
+the day of the run, so the overview always shows recent ones. `pages/` holds a page
+of a person (`author: Demo User`), which the setup puts into the wiki beside Spine's pages.
