@@ -11,8 +11,8 @@ holds. Dr.Thimble itself has no version (see [Versions](docs/versions.md)); a zi
 
 ## Unreleased (with Spine and Thalamus 2.1.0)
 
-- The recommended memory setup names what 2.1 adds: Spine's proposals for a facts wiki, the
-  `author` of every page and agent pages.
+- The recommended memory setup names what 2.1 adds: Spine's proposals for a facts wiki
+  (beta), the `author` of every page and agent pages.
 
 ## 26l23n12 (2026-12-23)
 
