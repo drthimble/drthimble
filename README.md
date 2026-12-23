@@ -178,6 +178,9 @@ the `uv.lock` files that pin the installs are Spine's and Thalamus's.
 
 This repository's first state came from Spine's repository at `8963548`.
 
+The tests run on Linux and Windows on every push that changes code, and on macOS on the
+maintainer's own Mac before every release.
+
 `main` holds the releases, work happens on `develop`.
 
 ## About this project
