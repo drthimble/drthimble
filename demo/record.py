@@ -165,7 +165,7 @@ def settings(tour: Tour, base: str, wikis: Path) -> None:
     # The list of a <select> is no part of the page's picture: show it as a box instead.
     page.locator("#source-new select[name=format]").evaluate(
         "e => { e.size = e.options.length; e.style.height = 'auto'; e.style.backgroundImage = 'none' }")
-    tour.say("ChatGPT, claude.ai, Claude Code, OpenWebUI and more", 3)
+    tour.say("Claude, Claude Code, ChatGPT, OpenWebUI and more", 3)
 
     tour.go(f"{base}/settings/processing", "Processing: your tags and your language model", 1.5)
     tour.unfold(tour.card("Tags"))
