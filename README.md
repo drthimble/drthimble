@@ -21,6 +21,8 @@ that builds the zip users install from.
 - **Users:** download the zip of the
   [latest release](https://github.com/drthimble/drthimble/releases/latest), extract it, run `sh install.sh` (macOS, Linux) or double-click
   `install.cmd` (Windows), then start **Dr.Thimble**. See [Install](#install).
+- **All models on one Mac:** [the setup, step by step](docs/example-mac.md), on a Mac mini M4 Pro
+  with 64 GB: LLM, embedding server, reranker and Hindsight, with the times they take.
 - **Maintainers:** `python3 build_zip.py --spine PATH --thalamus PATH` builds the zip. See
   [Documentation](#documentation) and [Development](#development).
 
@@ -47,8 +49,13 @@ enter the address. Each is optional; an LLM is enough to start with.
 | **[Hindsight](https://github.com/hindsightai/hindsight)**, a memory server | the memory banks | you use the wikis alone |
 | **An embedding server and a reranker** | Thalamus' wiki search by meaning, and `memory_search_all`, one search across all sources | the wiki search matches words only, and `memory_search_all` is off |
 
-The wikis also need git (see below). An example with every model on one computer:
-[everything on one Mac](docs/example-mac.md).
+The wikis also need git (see below).
+
+### Everything on one Mac
+
+All of these can run on one computer: [the example](docs/example-mac.md) shows the maintainer's
+Mac mini M4 Pro with 64 GB, with the commands, the settings in Spine and Thalamus, and measured
+times.
 
 ## Install
 
