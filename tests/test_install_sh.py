@@ -28,6 +28,8 @@ CONSTRAINTS = ["spine-constraints.txt", "thalamus-constraints.txt"]
 FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 # The one minor version both installs pin; build_zip.py checks its value against both projects.
 INSTALLER_PYTHON = re.search(r"--python '([^']*)'", SCRIPT.read_text(encoding="utf-8")).group(1)
+# Windows has install.ps1 (test_install_windows.py).
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="install.sh is for macOS and Linux")
 darwin_only = pytest.mark.skipif(sys.platform != "darwin", reason="the shortcut is macOS-only")
 
 
