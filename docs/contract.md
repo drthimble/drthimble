@@ -34,6 +34,16 @@ change to any of them on their side needs a change here:
   - `static/base.css`, `static/htmx.min.js`, `static/spine-favicon.svg`,
     `static/thalamus-favicon.svg`, `templates/locked.html` and `templates/bye.html` are
     byte-identical below `spine_app/web/` and `src/thalamus/interfaces/web/`.
+- **The wiki page model** (not checked by `build_zip.py` beyond the `base` above; each side has
+  the rules in its own code, so a change needs both):
+  - the `author` line of a page: a person's name, `spine:<name>`, `spine` or `agent:<client>`
+    (`spine.wiki.authors`, `thalamus.sources.wiki.authors`);
+  - `_meta/wiki.toml` with `maintainer`, `accepts`, `pages` and `agents`, written by Spine
+    (`spine.wiki.settings`) and read by Thalamus (`thalamus.sources.wiki.settings`). Both
+    refuse a key they do not know, so a new key needs both releases;
+  - Spine's fixed files, which have no `author` of their own: `README.md`, `INDEX.md` and
+    `SCHEMA.md` at the top and `chats/<year>/README.md`;
+  - the folders `_meta/`, `_templates/` and `_facts/`, which are no pages.
 - **`uv.lock` committed** in both repositories and up to date with `pyproject.toml`
   (`uv lock --check`); the installs get exactly its versions. Thalamus's dependency groups (`dev`)
   stay out of the constraints.
