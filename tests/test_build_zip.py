@@ -397,6 +397,7 @@ def test_assemble_creates_the_out_folder(tmp_path):
     assert path == out / ZIP
 
 
+@posix_only
 def test_build_reports_a_missing_uv(tmp_path, monkeypatch, capsys):
     spine, thalamus = _checkouts(tmp_path)
     monkeypatch.setenv("PATH", str(_git_only(tmp_path / "git only")))
