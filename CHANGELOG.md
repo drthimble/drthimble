@@ -6,6 +6,7 @@ holds. Dr.Thimble itself has no version (see [Versions](docs/versions.md)); a zi
 
 | Build | Spine | Thalamus | Notes |
 |---|---|---|---|
+| 26l23q09 | 2.0.0 | 2.0.1 | Security fix for Thalamus on Windows: a client with the right to write to a wiki could write outside it. |
 | 26l23n12 | 2.0.0 | 2.0.0 | First public release. |
 
 ## Unreleased (with Spine and Thalamus 2.1.0)
