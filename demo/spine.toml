@@ -47,6 +47,20 @@ promote_chats    = 2
 promote_days     = 1
 vocabulary_chats = 1
 
+# A wiki shared with others: only the chats approved for it.
+[sinks.family]
+provider = "wiki"
+repo     = "wikis/family"
+language = "en"
+tags     = ["cooking", "garden", "travel"]
+approval = "manual"
+
+# A wiki of pages a person keeps; Spine proposes edits from the facts of the chats (beta).
+[sinks.facts]
+provider = "wiki"
+repo     = "wikis/facts"
+language = "en"
+
 [sinks.summaries]
 provider  = "hindsight"
 hindsight = "memory"

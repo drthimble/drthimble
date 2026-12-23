@@ -5,6 +5,8 @@ with one script: [Spine](https://github.com/drthimble/spine) collects your chats
 Claude and other AI tools, and [Thalamus](https://github.com/drthimble/thalamus) lets your AI
 clients look things up in them. No Python setup needed.
 
+![A tour of Spine's app: approve a chat for a shared wiki, confirm an edit Spine proposes, and the topic page it writes](https://raw.githubusercontent.com/drthimble/spine/main/docs/images/spine-tour.gif)
+
 In full: Dr. Thaddeus C. Thimble's Marvellous Remembering Engine. It runs on macOS and Windows,
 and on Linux without a shortcut.
 
@@ -33,6 +35,19 @@ without the app. Which wikis and banks to set up:
 [a recommended memory setup](#a-recommended-memory-setup).
 
 Both read the same connection blocks; Spine can start Thalamus, and Thalamus can start Spine.
+
+## What you need besides
+
+These are programs of their own and not included. You run them yourself or use a hosted one, and
+enter the address. Each is optional; an LLM is enough to start with.
+
+| | For | Without it |
+|---|---|---|
+| **An LLM** (any OpenAI-compatible server) | Spine's summaries, tags and wikis | Spine still collects the chats and passes them on to Hindsight, without tags and wikis |
+| **[Hindsight](https://github.com/hindsightai/hindsight)**, a memory server | the memory banks | you use the wikis alone |
+| **An embedding server and a reranker** | Thalamus' wiki search by meaning, and `memory_search_all`, one search across all sources | the wiki search matches words only, and `memory_search_all` is off |
+
+The wikis also need git (see below).
 
 ## Install
 

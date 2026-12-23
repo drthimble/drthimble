@@ -5,6 +5,8 @@
 #   demo.sh setup     make the demo folder, the chats, the wiki; enrich and sync (needs the LLM)
 #   demo.sh start     start the forwarders and both apps
 #   demo.sh capture   take the screenshots into $DEMO_DIR/shots, cut to their content
+#   demo.sh record    record the tour as $DEMO_DIR/shots/spine-tour.gif; decides an approval and a fact,
+#                     so take the screenshots first
 #   demo.sh stop      stop both apps and the forwarders
 #   demo.sh clean     stop, then delete the demo folder
 #
@@ -48,15 +50,21 @@ setup)
     "$DEMO_DIR/spine.toml" >"$DEMO_DIR/thalamus/thalamus.toml"
   python3 "$HERE/make_chats.py" "$DEMO_DIR/exports"
   spine spine wiki init --sink home
-  # A page a person wrote, next to the pages Spine writes; its tag makes it a source of a topic.
-  cp -R "$HERE/pages/." "$DEMO_DIR/wikis/home/"
-  git -C "$DEMO_DIR/wikis/home" add -A
-  git -C "$DEMO_DIR/wikis/home" -c user.name="Demo User" -c user.email=demo@example.com commit -qm "My sourdough bread"
+  spine spine wiki init --sink family --pages no
+  spine spine wiki init --sink facts --accepts facts
+  # Pages a person wrote: in the home wiki a source of the topic of its tag, in the facts wiki
+  # one that a chat contradicts.
+  for w in home facts; do
+    cp -R "$HERE/pages/$w/." "$DEMO_DIR/wikis/$w/"
+    git -C "$DEMO_DIR/wikis/$w" add -A
+    git -C "$DEMO_DIR/wikis/$w" -c user.name="Demo User" -c user.email=demo@example.com commit -qm "My pages"
+  done
   spine spine run --enrich
   # A small model names one topic in two ways at first; with the labels of the first run in
   # its vocabulary, a second enrichment brings them together, and relabel moves the chat files.
   spine spine enrich --all
-  spine spine wiki relabel
+  spine spine wiki relabel --sink home
+  spine spine sync  # the facts of the second enrichment
   (cd "$THALAMUS" && uv run --frozen python "$HERE/demo_users.py" "$DEMO_DIR/thalamus/thalamus.db")
   ;;
 start)
@@ -82,6 +90,11 @@ capture)
   shot thalamus-overview "$tu"
   uv run --no-project --with pillow python "$HERE/crop.py" "$DEMO_DIR"/shots/*.png
   ;;
+record)
+  mkdir -p "$DEMO_DIR/shots"
+  uv run --no-project --with playwright --with markdown python "$HERE/record.py" "$(spine spine-app --url)" \
+    "$DEMO_DIR/wikis" "$DEMO_DIR/shots/spine-tour.gif"
+  ;;
 stop)
   spine spine-app --quit || true
   thalamus_app --quit || true
@@ -92,5 +105,5 @@ clean)
   rm -rf "$DEMO_DIR"
   echo "demo.sh: $DEMO_DIR removed; the banks demo and demo_summaries stay on Hindsight"
   ;;
-*) sed -n '2,15p' "$0"; exit 2 ;;
+*) sed -n '2,17p' "$0"; exit 2 ;;
 esac

@@ -40,6 +40,11 @@ CHATS = [
     ("Backup: test a restore", [
         ("How do I test that my restic backups actually work?",
          "Restore one folder into a scratch directory each month and compare it; run `restic check` weekly.")]),
+    # Contradicts pages/facts/homelab/backup.md, so the facts wiki gets a proposal.
+    ("Backup: a new start time", [
+        (("I moved the nightly restic backup of my home server: it now starts at 03:30 instead of 02:00, "
+         "because the media scan ran at the same time. Anything else to adapt?"),
+         "Move the weekly offsite copy too, so that it starts after the nightly backup at 03:30 has finished.")]),
 ]
 CODE = [
     ("Refactor the CSV importer", "Split the importer into a reader and a validator.",
