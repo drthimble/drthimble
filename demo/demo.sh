@@ -48,6 +48,10 @@ setup)
     "$DEMO_DIR/spine.toml" >"$DEMO_DIR/thalamus/thalamus.toml"
   python3 "$HERE/make_chats.py" "$DEMO_DIR/exports"
   spine spine wiki init --sink home
+  # A page a person wrote, next to the pages Spine writes; its tag makes it a source of a topic.
+  cp -R "$HERE/pages/." "$DEMO_DIR/wikis/home/"
+  git -C "$DEMO_DIR/wikis/home" add -A
+  git -C "$DEMO_DIR/wikis/home" -c user.name="Demo User" -c user.email=demo@example.com commit -qm "My sourdough bread"
   spine spine run --enrich
   # A small model names one topic in two ways at first; with the labels of the first run in
   # its vocabulary, a second enrichment brings them together, and relabel moves the chat files.
@@ -68,7 +72,9 @@ start)
 capture)
   rm -rf "$DEMO_DIR/chrome-profile"; mkdir -p "$DEMO_DIR/shots"
   su=$(spine spine-app --url); tu=$(thalamus_app --url)
+  # preferredColorScheme=1 is light, also on a Mac in dark mode.
   shot() { "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
+    --blink-settings=preferredColorScheme=1 \
     --user-data-dir="$DEMO_DIR/chrome-profile" --window-size="$WIDTH,$HEIGHT" --virtual-time-budget=6000 \
     --screenshot="$DEMO_DIR/shots/$1.png" "$2" 2>/dev/null; }
   shot spine-overview "$su"
