@@ -1,8 +1,12 @@
 # <img src="icon/drthimble-day.svg" alt="" width="72" align="absmiddle"> Dr.Thimble
 
-Dr.Thimble, Dr. Thaddeus C. Thimble's Marvellous Remembering Engine, is the easy way to Spine
-and Thalamus: one zip and one script install both, on macOS and Windows (and on Linux, without a
-shortcut).
+**A long-term memory for your AI chats, on your own computer.** Dr.Thimble installs two programs
+with one script: [Spine](https://github.com/drthimble/spine) collects your chats from ChatGPT,
+Claude and other AI tools, and [Thalamus](https://github.com/drthimble/thalamus) lets your AI
+clients look things up in them. No Python setup needed.
+
+In full: Dr. Thaddeus C. Thimble's Marvellous Remembering Engine. It runs on macOS and Windows,
+and on Linux without a shortcut.
 
 - **Why.** For anyone who wants Spine and Thalamus without setting up Python, uv and package
   versions: the installer fetches uv and a Python of its own, installs both with exactly the
