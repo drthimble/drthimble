@@ -58,7 +58,8 @@ them yourself if you no longer need them:
   Windows:  %LOCALAPPDATA%\spine and %LOCALAPPDATA%\thalamus
   Linux:    ~/.local/share/spine and .../thalamus (or $XDG_DATA_HOME)
 
-On Windows, installing Dr.Thimble is built but not tried yet.
+On Windows, Dr.Thimble was tried on Windows Server 2022 and 2025, not yet on
+Windows 10 or 11.
 
 Built from these commits (name them when you ask about this build):
   Spine      {spine_commit}

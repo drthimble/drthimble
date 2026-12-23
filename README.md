@@ -101,8 +101,8 @@ in uv's folder for tools; when that folder is not on your `PATH`, the script say
   and PyPI (the packages); uv uses the proxy in `HTTPS_PROXY`. An offline zip does not exist yet.
 
 On Windows `spine-app` is a GUI program: it opens no console window and prints nothing in a
-terminal; what a start reports is in Spine's log. Installing, updating and removing Dr.Thimble on
-Windows is built but not tried yet, like Thalamus itself on Windows.
+terminal; what a start reports is in Spine's log. Installing, updating and removing Dr.Thimble was
+tried on Windows Server 2022 and 2025, not yet on Windows 10 or 11.
 
 ## A recommended memory setup
 
@@ -150,8 +150,7 @@ uv run --with pytest pytest -q
 `build_zip.py` and `icon/build_icons.py` must run under macOS's `/usr/bin/python3`, which is
 3.9: `from __future__ import annotations`, no `tomllib`, no `match`. `install.ps1` and
 `install.cmd` stay ASCII (Windows PowerShell 5.1 reads a script without BOM in the ANSI code
-page). The tests that run `install.ps1` need `pwsh` on `PATH` and are skipped without it; the
-Windows installer is built but not yet tried on Windows.
+page). The tests that run `install.ps1` need `pwsh` on `PATH` and are skipped without it.
 
 Dr.Thimble has no dependencies of its own, so its `uv.lock` is not committed (`.gitignore`);
 the `uv.lock` files that pin the installs are Spine's and Thalamus's.
