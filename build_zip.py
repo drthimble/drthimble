@@ -90,7 +90,7 @@ _LOOK = ["static/base.css", "static/htmx.min.js", "static/spine-favicon.svg",
 _SHARED_FILES = {"thalamus": [*_LOOK, "static/thalamus-favicon.svg"],
                  "colliculus": [*_LOOK, "static/colliculus-favicon.svg"]}
 _WEB_DIRS = {"spine": "spine_app/web", "thalamus": "src/thalamus/interfaces/web",
-             "colliculus": "src/colliculus/interfaces/web"}
+             "colliculus": "colliculus_app/web"}
 # How Spine and Thalamus are asked for the keys they take (Colliculus passes over what it does not
 # know): (folder of its packages in the checkout, code
 # that prints them as JSON, {block: sorted keys}). Both read the connection blocks [wikis.*] and

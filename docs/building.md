@@ -39,7 +39,7 @@ folder. The checks that need no uv come first, so that uv does not run while one
   local version (`+`), stops it as well.
 - **Shared files:** what the apps serve alike is the same, byte for byte, in Spine's export and in
   those of Thalamus and Colliculus (below Spine's `spine_app/web/`, `src/thalamus/interfaces/web/`
-  and `src/colliculus/interfaces/web/`): `static/base.css`, `static/htmx.min.js`,
+  and `colliculus_app/web/`): `static/base.css`, `static/htmx.min.js`,
   `static/spine-favicon.svg`, the pages `templates/locked.html` and `templates/bye.html`, and the
   favicon of the companion (`static/thalamus-favicon.svg`, `static/colliculus-favicon.svg`: the
   apps link each other with their icons). When one is missing on a side or they

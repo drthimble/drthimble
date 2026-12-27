@@ -5,8 +5,8 @@ Colliculus. A change to any of them on their side needs a change here:
 
 - **Project names** in `pyproject.toml`: `name = "drthimble-spine"`,
   `name = "drthimble-thalamus"` and `name = "drthimble-colliculus"` in `[project]` (PyPI has other
-  projects called `spine` and `thalamus`); the import names stay `spine`, `spine_app`, `thalamus`
-  and `colliculus`.
+  projects called `spine` and `thalamus`); the import names stay `spine`, `spine_app`, `thalamus`,
+  `colliculus` and `colliculus_app`.
 - **Wheels:** `drthimble_spine-<release>+<build>-py3-none-any.whl`, `drthimble_thalamus-…` and
   `drthimble_colliculus-…` (pure Python), one of each per zip; the release is `version` in `[project]`, without a `+` of its own.
 - **Python pin:** `requires-python = ">=3.14"` in all three; its floor is the version the installers
@@ -35,7 +35,7 @@ Colliculus. A change to any of them on their side needs a change here:
     none; `thalamus.sources.wiki.schema.model.load_schema`): both read the same `base`;
   - `static/base.css`, `static/htmx.min.js`, `static/spine-favicon.svg`, `templates/locked.html`
     and `templates/bye.html` are byte-identical below `spine_app/web/`,
-    `src/thalamus/interfaces/web/` and `src/colliculus/interfaces/web/`, and so are
+    `src/thalamus/interfaces/web/` and `colliculus_app/web/`, and so are
     `static/thalamus-favicon.svg` in Spine and Thalamus and `static/colliculus-favicon.svg` in
     Spine and Colliculus.
 - **The wiki page model** (not checked by `build_zip.py` beyond the `base` above; each side has
@@ -55,7 +55,7 @@ Colliculus. A change to any of them on their side needs a change here:
   - the chat files `chats/<year>/*.md` of the home wiki: in the front matter `author`, `chat_id`,
     `source`, `title`, `chat_date`, `topics` and `content_fingerprint`, and the sections **User
     questions**, **Open questions**, **Decisions** and **Rejected** by their headings in Spine's
-    shipped language packs (`spine/wiki/lang/*/chat.md`, `HEADINGS` in `colliculus.core.chats`). A
+    shipped language packs (`spine/wiki/lang/*/chat.md`, `HEADINGS` in `colliculus.chats`). A
     renamed heading gives no error: Colliculus then finds no questions.
 - **`uv.lock` committed** in all three repositories and up to date with `pyproject.toml`
   (`uv lock --check`); the installs get exactly its versions. The dependency groups (`dev`)

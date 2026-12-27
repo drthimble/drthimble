@@ -196,7 +196,7 @@ def _git_only(folder: Path) -> Path:
 _DECLARED = {"spine": ({"spine": "spine.cli:main"}, {"spine-app": "spine_app.launcher:main"},
                        ["app"]),
              "thalamus": ({"thalamus": "thalamus.cli:main"}, {}, []),
-             "colliculus": ({"colli": "colliculus.cli:main"}, {}, [])}
+             "colliculus": ({"colli": "colliculus_app.cli:main"}, {}, [])}
 
 
 def _wheel_bytes(name: str, version: str, console: dict | None = None, gui: dict | None = None,
@@ -1307,7 +1307,7 @@ def test_connection_keys_with_the_real_uv(tmp_path, monkeypatch, name, module, s
     ("spine", {"console": {}, "gui": {}, "extras": []},
      "the console script spine, the gui script spine-app, the extra app"),
     ("thalamus", {"console": {"Thalamus": "thalamus.cli:main"}}, "the console script thalamus"),
-    ("colliculus", {"console": {"colliculus": "colliculus.cli:main"}}, "the console script colli"),
+    ("colliculus", {"console": {"colliculus": "colliculus_app.cli:main"}}, "the console script colli"),
 ])
 def test_a_wheel_without_what_the_installers_run_stops_before_the_zip(
         tmp_path, monkeypatch, capsys, build_temp, which, declared, lacks):
