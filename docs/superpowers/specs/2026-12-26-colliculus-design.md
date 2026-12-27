@@ -107,7 +107,7 @@ denn dieses Gespräch importiert Spine ohnehin.
 
 ### Was eine Frage ist
 
-Text, „Worum es geht“ in einem Satz, Tags und Themen ihrer Chats, die Belege (Chats mit Datum oder eine Wiki-Seite), Antworten,
+Eine feste Kennung (`q-7f3k`), die nie neu vergeben wird, Text, „Worum es geht“ in einem Satz, Tags und Themen ihrer Chats, die Belege (Chats mit Datum oder eine Wiki-Seite), Antworten,
 Vorgänger (bei einer Folgefrage) und die Wiki, aus der sie stammt. **Wiederkehrend** ist sie, wenn sie
 an mindestens drei Tagen gestellt wurde; das zählt der Code.
 
@@ -156,7 +156,7 @@ nicht aus demselben Thema.
 |---|---|
 | **Antworten** | wird gespeichert; vielleicht folgt eine Folgefrage |
 | **Später** | 14 Tage nicht angeboten |
-| **Löschen** | weg, ohne Protokoll. Taucht sie in neuen Chats wieder auf, darf sie wiederkommen |
+| **Löschen** | weg, ohne Protokoll, nur die Kennung bleibt vergeben. Taucht sie in neuen Chats wieder auf, darf sie wiederkommen |
 | **Nicht noch mal** | weg, und ihr Text kommt auf eine kurze Liste, die der Nutzer bearbeiten kann und die jeder Lauf mitbekommt |
 
 Wird ein Chat in Spine gelöscht, verschwindet er auch hier als Beleg; hat eine Frage dann keinen Beleg
@@ -190,7 +190,7 @@ Colliculus ändert keine Wiki. Die Antwort wird ein Chat, und Spines vorhandene 
 ### Der Ausgang: `/mcp`
 
 - `next_questions(count = 1, wiki = "", topic = "")`: ein paar Fragen mehr als verlangt, dazu der
-  Freitext. Der Agent nimmt daraus die passendsten. Je Frage: Nummer, „Worum es geht“, frühere
+  Freitext. Der Agent nimmt daraus die passendsten. Je Frage: Kennung, „Worum es geht“, frühere
   Antworten, Titel, Datum, `chat_id` und Pfad der Chats.
 - `answer_question(id, answer)`: die Antwort in ein, zwei Sätzen.
 - `mark_question(id, state)`: `later`, `delete` oder `never`.
