@@ -83,12 +83,12 @@ _WHEEL_NEEDS = {
     "colliculus": {"console script": ["colli"], "gui script": [], "extra": []},
 }
 # The files Spine serves as well as each companion app (one look: the style, htmx, each other's
-# favicon for the companion links, the pages of a locked and of a stopped app), byte for byte the
+# icons for the companion links, the pages of a locked and of a stopped app), byte for byte the
 # same on both sides, by their path in the web folder each checkout keeps them in.
-_LOOK = ["static/base.css", "static/htmx.min.js", "static/spine-favicon.svg",
-         "templates/locked.html", "templates/bye.html"]
-_SHARED_FILES = {"thalamus": [*_LOOK, "static/thalamus-favicon.svg"],
-                 "colliculus": [*_LOOK, "static/colliculus-favicon.svg"]}
+_LOOK = ["static/base.css", "static/htmx.min.js", "static/spine-day.svg",
+         "static/spine-logo.svg", "templates/locked.html", "templates/bye.html"]
+_SHARED_FILES = {"thalamus": [*_LOOK, "static/thalamus-day.svg", "static/thalamus-logo.svg"],
+                 "colliculus": [*_LOOK, "static/colliculus-day.svg", "static/colliculus-logo.svg"]}
 _WEB_DIRS = {"spine": "spine_app/web", "thalamus": "src/thalamus/interfaces/web",
              "colliculus": "colliculus_app/web"}
 # How Spine and Thalamus are asked for the keys they take (Colliculus passes over what it does not

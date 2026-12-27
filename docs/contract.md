@@ -33,11 +33,11 @@ Colliculus. A change to any of them on their side needs a change here:
   - Thalamus loads every `wiki-schema.toml` Spine renders
     (`spine.wiki.pagefile.render_wiki_schema` for each of `spine.wiki.forges.FORGES` and for
     none; `thalamus.sources.wiki.schema.model.load_schema`): both read the same `base`;
-  - `static/base.css`, `static/htmx.min.js`, `static/spine-favicon.svg`, `templates/locked.html`
-    and `templates/bye.html` are byte-identical below `spine_app/web/`,
+  - `static/base.css`, `static/htmx.min.js`, `static/spine-day.svg`,
+    `static/spine-logo.svg`, `templates/locked.html` and `templates/bye.html` are byte-identical below `spine_app/web/`,
     `src/thalamus/interfaces/web/` and `colliculus_app/web/`, and so are
-    `static/thalamus-favicon.svg` in Spine and Thalamus and `static/colliculus-favicon.svg` in
-    Spine and Colliculus.
+    `static/thalamus-day.svg` and `static/thalamus-logo.svg` in Spine and Thalamus and
+    `static/colliculus-day.svg` and `static/colliculus-logo.svg` in Spine and Colliculus.
 - **The wiki page model** (not checked by `build_zip.py` beyond the `base` above; each side has
   the rules in its own code, so a change needs both):
   - the `author` line of a page: a person's name, `spine:<name>`, `spine` or `agent:<client>`

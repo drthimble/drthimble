@@ -40,9 +40,10 @@ folder. The checks that need no uv come first, so that uv does not run while one
 - **Shared files:** what the apps serve alike is the same, byte for byte, in Spine's export and in
   those of Thalamus and Colliculus (below Spine's `spine_app/web/`, `src/thalamus/interfaces/web/`
   and `colliculus_app/web/`): `static/base.css`, `static/htmx.min.js`,
-  `static/spine-favicon.svg`, the pages `templates/locked.html` and `templates/bye.html`, and the
-  favicon of the companion (`static/thalamus-favicon.svg`, `static/colliculus-favicon.svg`: the
-  apps link each other with their icons). When one is missing on a side or they
+  `static/spine-day.svg`, `static/spine-logo.svg`, the pages `templates/locked.html` and
+  `templates/bye.html`, and the icons of the companion (`static/thalamus-day.svg` and
+  `static/thalamus-logo.svg`, `static/colliculus-day.svg` and `static/colliculus-logo.svg`: the
+  apps link each other with their icons, day or night). When one is missing on a side or they
   differ, copy the newer one over the other and commit it.
 - **Pinned installs:** every checkout commits its `uv.lock` (Thalamus's container installs
   from it as well, with `uv sync --locked`). In each export the script checks with

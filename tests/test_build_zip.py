@@ -49,9 +49,12 @@ KEYS = {"wikis": ["branch", "forge", "web_url"], "hindsight": ["token_env", "url
         "hindsight sinks": ["bank", "hindsight", "timeout"]}
 # The shared files of the fake checkouts, by their path in the web folder (each has them all).
 SHARED = {"static/base.css": b":root { --ink: #222; }\n", "static/htmx.min.js": b"var htmx = {};\n",
-          "static/spine-favicon.svg": b"<svg>spine</svg>\n",
-          "static/thalamus-favicon.svg": b"<svg>thalamus</svg>\n",
-          "static/colliculus-favicon.svg": b"<svg>colliculus</svg>\n",
+          "static/spine-day.svg": b"<svg>spine day</svg>\n",
+          "static/spine-logo.svg": b"<svg>spine night</svg>\n",
+          "static/thalamus-day.svg": b"<svg>thalamus day</svg>\n",
+          "static/thalamus-logo.svg": b"<svg>thalamus night</svg>\n",
+          "static/colliculus-day.svg": b"<svg>colliculus day</svg>\n",
+          "static/colliculus-logo.svg": b"<svg>colliculus night</svg>\n",
           "templates/locked.html": b"<p>locked</p>\n", "templates/bye.html": b"<p>bye</p>\n"}
 # What Spine answers when asked for the wiki-schema.toml it writes (wiki_schemas), and Thalamus
 # when asked which of them it refuses (wiki_schema_problems): none.
@@ -1113,10 +1116,11 @@ def test_main_stamps_every_wheel_with_one_build(tmp_path, monkeypatch, capsys):
 
 
 def test_the_shared_files_are_the_ones_the_apps_serve():
-    look = {"static/base.css", "static/htmx.min.js", "static/spine-favicon.svg",
-            "templates/locked.html", "templates/bye.html"}
+    look = {"static/base.css", "static/htmx.min.js", "static/spine-day.svg",
+            "static/spine-logo.svg", "templates/locked.html", "templates/bye.html"}
     assert {other: set(names) for other, names in build_zip._SHARED_FILES.items()} == {
-        other: look | {f"static/{other}-favicon.svg"} for other in ("thalamus", "colliculus")}
+        other: look | {f"static/{other}-day.svg", f"static/{other}-logo.svg"}
+        for other in ("thalamus", "colliculus")}
     assert set(SHARED) == {name for names in build_zip._SHARED_FILES.values() for name in names}
 
 
@@ -1127,11 +1131,11 @@ _EVERY_SIDE = [*_OTHER_SIDE, "missing in spine", "missing in both",
 
 @pytest.mark.parametrize("other,file,case", [
     *((other, file, case) for other, file in (
-        ("thalamus", "static/base.css"), ("thalamus", "static/thalamus-favicon.svg"),
-        ("thalamus", "templates/bye.html"), ("colliculus", "static/colliculus-favicon.svg"))
+        ("thalamus", "static/base.css"), ("thalamus", "static/thalamus-logo.svg"),
+        ("thalamus", "templates/bye.html"), ("colliculus", "static/colliculus-logo.svg"))
       for case in _EVERY_SIDE),
     # Of a file all three share, one missing in Spine is told of Thalamus, which comes first.
-    *(("colliculus", file, case) for file in ("static/base.css", "static/spine-favicon.svg")
+    *(("colliculus", file, case) for file in ("static/base.css", "static/spine-logo.svg")
       for case in _OTHER_SIDE)])
 def test_shared_static_files_must_be_equal(tmp_path, capsys, uv_calls, build_temp, other, file,
                                            case):

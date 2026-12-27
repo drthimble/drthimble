@@ -8,8 +8,8 @@ grain, vignette and mint or 405 nm violet glow.
 
 Painterly instead of exact: lumpy displaced silhouettes with heavy dark
 outlines, seeded hammer-dent brush strokes (dark dent plus offset highlight)
-clipped to the brass, and the whole art softened like an upscaled 64 px
-texture. The glow sits in the monocle, a quiet gleam without rays.
+clipped to the brass. No blur over the whole art: Safari draws it far too
+strong at the size of an icon. The glow sits in the monocle, a quiet gleam without rays.
 
     python3 icon/drthimble_logo.py icon/drthimble-logo.svg      # the logo (mint)
     python3 icon/drthimble_logo.py drthimble-logo-violet.svg violet  # the violet one
@@ -120,7 +120,6 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
 <feDropShadow dx="1" dy="1.5" stdDeviation="1.2" flood-color="#000" flood-opacity="0.85"/>
 </filter>
-<filter id="soft"><feGaussianBlur stdDeviation="0.3"/></filter>
 <filter id="grain" x="0" y="0" width="100%" height="100%">
 <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11"/>
 <feColorMatrix type="saturate" values="0"/>
@@ -130,7 +129,6 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 </defs>
 <rect width="64" height="64" fill="#000"/>
 <g clip-path="url(#ic)">
-<g filter="url(#soft)">
 <rect x="2" y="2" width="60" height="60" fill="url(#bg)"/>
 <g filter="url(#haze)" opacity="0.6">
   <ellipse cx="14" cy="54" rx="12" ry="6" fill="{sm1}"/>
@@ -196,7 +194,6 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 <g filter="url(#energy)" fill="{c0}" opacity="0.85">
   <path d="M50,13 l0.6,1.8 l1.8,0.6 l-1.8,0.6 l-0.6,1.8 l-0.6,-1.8 l-1.8,-0.6 l1.8,-0.6Z"/>
   <path d="M12,24 l0.45,1.3 l1.3,0.45 l-1.3,0.45 l-0.45,1.3 l-0.45,-1.3 l-1.3,-0.45 l1.3,-0.45Z"/>
-</g>
 </g>
 
 <rect x="2" y="2" width="60" height="60" fill="url(#vig)"/>
