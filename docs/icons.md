@@ -15,8 +15,9 @@ It needs macOS (`iconutil`) and Google Chrome, which renders the SVG headless (`
 another Chrome binary). Run it again after changing an icon and commit the four files.
 
 Each part makes its own icons, next to each other: the day icon (light mode, a sign) and the
-painted night logo (dark mode). Spine's and Thalamus's are in their own repositories
-(`icon/spine_day.py`, `icon/thalamus_day.py`). Dr.Thimble's are in `icon/`:
+painted night logo (dark mode). Spine's, Thalamus's and Colliculus's are in their own repositories
+(`icon/spine_day.py`, `icon/thalamus_day.py`, `icon/colliculus_day.py`). Dr.Thimble's are in
+`icon/`:
 
 ```bash
 python3 icon/drthimble_day.py                                    # icon/drthimble-day.svg (mint)
@@ -25,6 +26,4 @@ python3 icon/drthimble_day.py drthimble-day-violet.svg violet    # violet, when 
 python3 icon/drthimble_logo.py drthimble-logo-violet.svg violet
 ```
 
-Colliculus, a part still to come, has its two in `icon/colliculus/` until it gets a repository
-of its own (`colliculus_day.py`, `colliculus_logo.py`, used the same way). Only the mint icons are
-kept as files; the violet ones are made when needed.
+Only the mint icons are kept as files; the violet ones are made when needed.
