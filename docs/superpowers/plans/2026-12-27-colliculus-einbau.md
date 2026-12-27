@@ -52,9 +52,9 @@ THALAMUS: Companion; COLLICULUS: Companion; COMPANIONS: tuple[Companion, ...]   
 def switch(app: Companion, start: bool, not_started: str, not_stopped: str) -> Switched
 ```
 
-- [ ] Umbenennen, Tests auf `THALAMUS` umstellen, dazu `test_the_companions` (Schlüssel, Titel, Programm, Logdatei beider) und die Such-, Start- und Stopp-Tests für beide Apps parametrisieren; rot
-- [ ] Umsetzen; jede App hat ihren eigenen Zustand „startet gerade“ (`test_one_start_does_not_mark_the_other`)
-- [ ] Ganze Suite grün, Commit `refactor(app): one part starts and stops a companion app`
+- [x] Umbenennen, Tests auf `THALAMUS` umstellen, dazu `test_the_companions` (Schlüssel, Titel, Programm, Logdatei beider) und die Such-, Start- und Stopp-Tests für beide Apps parametrisieren; rot
+- [x] Umsetzen; jede App hat ihren eigenen Zustand „startet gerade“ (`test_one_start_does_not_mark_the_other`)
+- [x] Ganze Suite grün, Commit `refactor(app): one part starts and stops a companion app`
 
 ### Task 2: Spine: Schalter, Zeile, Link für Colliculus
 
@@ -62,17 +62,17 @@ def switch(app: Companion, start: bool, not_started: str, not_stopped: str) -> S
 
 **Produces:** `AppSettings.colliculus: bool`, `AppSettings.companions() -> tuple[Companion, ...]` nicht hier, sondern `companions.switched_on(settings) -> list[Companion]`; Routen `/colliculus`, `/colliculus/start`, `/colliculus/stop`, `/settings/colliculus`, Karte `colliculus`.
 
-- [ ] Tests: `[app] colliculus` muss ein bool sein; die Übersichts-, Seitenleisten- und Schaltertests von Thalamus auch für Colliculus; beide an ergibt zwei Zeilen in einer Karte, Thalamus zuerst; einen ausschalten lässt den anderen Schlüssel stehen; der Start der App startet beide; rot
-- [ ] Texte: `[thalamus]` wird `[apps]` mit `{name}`; je App nur Zweck und Hilfe. Colliculus: „findet die Fragen, über die es sich zu sprechen lohnt“ / „finds the questions worth talking about“
-- [ ] Umsetzen, Suite grün, Commit `feat(app): start Colliculus with Spine, open it and stop it`
+- [x] Tests: `[app] colliculus` muss ein bool sein; die Übersichts-, Seitenleisten- und Schaltertests von Thalamus auch für Colliculus; beide an ergibt zwei Zeilen in einer Karte, Thalamus zuerst; einen ausschalten lässt den anderen Schlüssel stehen; der Start der App startet beide; rot
+- [x] Texte: `[thalamus]` wird `[apps]` mit `{name}`; je App nur Zweck und Hilfe. Colliculus: „findet die Fragen, über die es sich zu sprechen lohnt“ / „finds the questions worth talking about“
+- [x] Umsetzen, Suite grün, Commit `feat(app): start Colliculus with Spine, open it and stop it`
 
 ### Task 3: Spine: Doku und Blick im Browser
 
 **Files:** Modify `docs/app.md`, `docs/app-daily-work.md`, `docs/app-settings.md`, `docs/install.md`, `README.md`, `CHANGELOG.md`
 
-- [ ] Überall, wo Thalamus als Begleit-App steht, Colliculus dazu; Changelog unter Unreleased
-- [ ] Instanz mit eigenem `HOME` und Port: Schalter an und aus, Übersicht, Seitenleiste, hell, dunkel, schmal; Colliculus aus einer Kopie des letzten Commits
-- [ ] Commit `docs(app): Colliculus as a companion app`
+- [x] Überall, wo Thalamus als Begleit-App steht, Colliculus dazu; Changelog unter Unreleased
+- [x] Instanz mit eigenem `HOME` und Port: Schalter an und aus, Übersicht, Seitenleiste, hell, dunkel, schmal; Colliculus aus einer Kopie des letzten Commits
+- [x] Commit `docs(app): Colliculus as a companion app`
 
 ### Task 4: Dr.Thimble: Zip, Installer, Doku
 
@@ -80,21 +80,23 @@ def switch(app: Companion, start: bool, not_started: str, not_stopped: str) -> S
 
 **Produces:** `--colliculus PATH`; `assemble(build, wheels: dict[str, Path], constraints: dict[str, Path], dest_dir, commits=None)`; `check_shared_files(exports: dict[str, Path])`; Platzhalter `{colliculus_version}`, `{colliculus_commit}`; `quit_companion`/`Stop-Companion`.
 
-- [ ] Tests für den Zip-Bau: die nach Teil parametrisierten bekommen `colliculus`; die Dateien im Zip; je gemeinsamer Datei genau die Teile, die sie haben; rot, umsetzen, grün, Commit `feat(build): Colliculus goes into the zip`
-- [ ] Tests für die Installer: Reihenfolge Spine, Thalamus, Colliculus; nicht gestartet; fehlendes `colli` übergangen; gescheitertes Beenden hält nichts auf; Deinstallieren; rot, umsetzen, grün, Commit `feat(installer): install Colliculus with Spine and Thalamus`
-- [ ] Doku, Commit `docs: Colliculus in the contract, the build and the README`
+- [x] Tests für den Zip-Bau: die nach Teil parametrisierten bekommen `colliculus`; die Dateien im Zip; je gemeinsamer Datei genau die Teile, die sie haben; rot, umsetzen, grün, Commit `feat(build): Colliculus goes into the zip`
+- [x] Tests für die Installer: Reihenfolge Spine, Thalamus, Colliculus; nicht gestartet; fehlendes `colli` übergangen; gescheitertes Beenden hält nichts auf; Deinstallieren; rot, umsetzen, grün, Commit `feat(installer): install Colliculus with Spine and Thalamus`
+- [x] Doku, Commit `docs: Colliculus in the contract, the build and the README`
 
 ### Task 5: Colliculus: Übersicht und Link (nach Freigabe)
 
 **Files:** Create `src/colliculus/interfaces/web/{spine,overview}.py`, `templates/{overview,_companions,spine}.html`, `static/spine-favicon.svg`, Tests `tests/interfaces/web/test_{spine,overview}.py`; Modify `web/__init__.py`, `state.py`, `render.py`, `questions.py`, `settings.py`, `session.py`, Vorlagen, Texte, Doku
 
-**Produces:** `overview.Glance(next: Question | None, born: tuple[str, int] | None, last: tuple[str, Report] | None, answered: str | None)`; Routen `/overview`, `/overview/companions`, `/overview/spine/start`, `/spine` wie bei Thalamus.
+Colliculus ist inzwischen umgebaut (`colliculus/`, `colliculus_app/`); die Dateien liegen deshalb in `colliculus_app/web/`, die Tests in `tests/test_app_{spine,overview}.py`.
 
-- [ ] Vorher den dann aktuellen Stand lesen und diesen Task daran anpassen
-- [ ] Tests für `spine.py` aus Thalamus übernehmen; Übersicht: leer, mit Fragen, Suche ohne Fund, gescheiterte Suche, laufende Suche, fehlende `spine.toml`; **keine Zahl offener Fragen**; Startseite ist `/overview`; Einstellungen haben kein Feld `include`, und ein trotzdem gesendetes ändert nichts; rot
-- [ ] Umsetzen, Suite und `uvx ruff check` grün, Blick im Browser, Doku, Commits
+**Produces:** `Store.last_born() -> tuple[str, int] | None`, `Store.last_answered() -> str | None`; Routen `/overview`, `/overview/companions`, `/overview/spine/start`, `/spine` wie bei Thalamus.
+
+- [x] Vorher den dann aktuellen Stand lesen und diesen Task daran anpassen
+- [x] Tests für `spine.py` aus Thalamus übernehmen; Übersicht: leer, mit Fragen, Suche ohne Fund, gescheiterte Suche, laufende Suche, fehlende `spine.toml`; **keine Zahl offener Fragen**; Startseite ist `/overview`; Einstellungen haben kein Feld `include`, und ein trotzdem gesendetes ändert nichts; rot
+- [x] Umsetzen, Suite und `uvx ruff check` grün, Blick im Browser, Doku, Commits
 
 ### Task 6: Alles zusammen
 
-- [ ] Zip aus den drei Branches bauen; mit eigenem `HOME` installieren, aus Spine starten, in beide Richtungen öffnen, Update, Deinstallieren
-- [ ] Prüfung über alle Branches, Befunde beheben, Liste für den Nutzer
+- [x] Zip aus den drei Branches bauen; mit eigenem `HOME` installieren, aus Spine starten, in beide Richtungen öffnen, Update, Deinstallieren
+- [x] Prüfung über alle Branches, Befunde beheben, Liste für den Nutzer
