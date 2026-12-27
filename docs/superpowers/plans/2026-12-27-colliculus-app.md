@@ -175,7 +175,7 @@ class Store:
     def get(self, id: str) -> Question | None
     def add(self, text: str, about: str, chats: Sequence[Chat], *, parent: str | None = None, now: str) -> str
     def ask_again(self, id: str, chats: Sequence[Chat]) -> bool     # False: gone or done meanwhile
-    def answer(self, id: str, text: str, now: str) -> bool
+    def answer(self, id: str, text: str, now: str, followups: Sequence[str] = ()) -> bool
     def settle(self, answer_id: int, result: str, followups: Sequence[tuple[str, str]], now: str) -> list[str]
     def later(self, id: str, until: str) -> bool
     def delete(self, id: str) -> str | None     # its text, None when it is gone
@@ -191,7 +191,7 @@ class Store:
     def transaction(self) -> Iterator[None]
 ```
 
-`settle`: Eine gewöhnliche Frage wird `done`; eine wiederkehrende bleibt offen, mit `hidden_until` = heute plus ihr Rhythmus (Median der Abstände ihrer `asked_days`, mindestens 28 Tage). Jede Folgefrage ist (Text, Worum), wird eine eigene Frage mit `parent` und erbt die Belege.
+`settle`: Eine gewöhnliche Frage wird `done`; eine wiederkehrende bleibt offen, mit `hidden_until` = heute plus ihr Rhythmus (Median der Abstände ihrer `asked_days`, mindestens 28 Tage). Gibt der Agent Folgefragen mit, erledigt `answer` das gleich selbst, mit dem Text der Antwort als Ergebnis und dem „Worum“ der Vorgängerin; sonst wartet die Antwort auf den Lauf. Jede Folgefrage ist (Text, Worum), wird eine eigene Frage mit `parent` und erbt die Belege.
 
 - [ ] **Step 1: Tests schreiben**
 
@@ -206,6 +206,8 @@ def test_deleting_leaves_nothing_of_the_question(store): ...
 def test_a_taken_id_is_drawn_again(store, monkeypatch): ...
 def test_a_result_for_a_deleted_question_changes_nothing(store):
     # ask_again and settle after delete -> False / [], no new question
+def test_followups_from_the_talk_become_questions_at_once(store):
+    # answer(..., followups=("a?", " ")) -> one new question, the answer is handled, nothing waits for the run
 def test_two_answers_before_a_run_are_both_kept(store): ...
 def test_a_changed_chat_waits_again_a_rewritten_summary_does_not(store): ...   # by fingerprint
 def test_forget_missing_drops_evidence_and_a_question_without_any(store):
@@ -447,6 +449,7 @@ async def test_next_questions_gives_more_than_asked_and_the_taste(...):
     # count = 2 -> 6 questions with id, question, about, chain, chats (title, date, chat_id, path), and "taste"
 async def test_next_questions_with_an_id_gives_that_one_also_when_hidden(...): ...
 async def test_answer_question_stores_the_result_and_a_reaction(...): ...
+async def test_followups_of_the_talk_come_back_with_their_ids(...): ...
 async def test_mark_question_later_delete_never(...):
     # never adds the text to never.md
 async def test_ids_are_taken_as_agents_write_them(...):

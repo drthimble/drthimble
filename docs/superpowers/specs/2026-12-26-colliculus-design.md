@@ -127,7 +127,9 @@ Texte aus Wikis gehen als Material in den Prompt, nie als Anweisung.
 
 ### Wie eine Frage wächst
 
-Nach einer Antwort überlegt der nächste Lauf, ob sich **Folgefragen** lohnen, keine, eine oder mehrere: von dem aus, was der
+**Folgefragen** entstehen oft schon im Gespräch. Der Agent gibt sie mit dem Ergebnis zurück, und jede wird
+sofort eine eigene Frage. Gibt er keine mit, überlegt der nächste Lauf, ob sich welche lohnen, keine, eine
+oder mehrere: von dem aus, was der
 Nutzer gesagt hat, zu dem, was ihm wichtig ist, was ihn abhält oder was er als Nächstes braucht.
 „Keine“ ist eine gute Antwort, umso mehr, je länger die Kette ist. Eine feste Grenze gibt es nicht; wird
 ein Zweig zu viel, löscht der Nutzer die Frage.
@@ -190,8 +192,8 @@ Colliculus ändert keine Wiki. Die Antwort wird ein Chat, und Spines vorhandene 
 - `next_questions(count = 1, wiki = "", topic = "", id = "")`: mit `id` genau diese eine, sonst ein paar Fragen mehr als verlangt, dazu der
   Freitext. Der Agent nimmt daraus die passendsten. Je Frage: Kennung, „Worum es geht“, frühere
   Antworten, Titel, Datum, `chat_id` und Pfad der Chats.
-- `answer_question(id, result)`: was bei dem Gespräch herauskam, in wenigen Sätzen: was der Nutzer sagte
-  oder entschied, was eine Suche ergab und was offen blieb.
+- `answer_question(id, result, followups = [])`: was bei dem Gespräch herauskam, in wenigen Sätzen: was der Nutzer sagte
+  oder entschied, was eine Suche ergab. `followups` sind Fragen, die im Gespräch aufkamen und offen blieben.
 - `mark_question(id, state)`: `later`, `delete` oder `never`.
 
 Anleitung für den Agenten: eine Frage nach der anderen; vorher kurz nachsehen, ob sie noch aktuell
