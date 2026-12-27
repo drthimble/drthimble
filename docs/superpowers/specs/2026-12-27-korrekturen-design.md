@@ -28,8 +28,11 @@ topics: ["home/workshop"]
 Es wird nicht mehr geheizt. „Bleibt auf 15 Grad“ (2.3.2026) ist überholt.
 ```
 
-- **Pflicht sind nur `topics` und der Text.** Ohne `date` gilt das Datum am Anfang des Dateinamens, ohne
-  `author` der Maintainer. Eine Datei ohne Datum oder mit unbekanntem Thema steht in `_meta/review.md`.
+- **Pflicht sind `author`, `topics` und der Text.** Ohne `date` gilt das Datum am Anfang des Dateinamens.
+  Eine Datei ohne Datum oder Autor oder mit unbekanntem Thema steht in `_meta/review.md`; ohne Autor wird
+  sie trotzdem benutzt.
+- **Der Autor ist für Menschen da**: Er sagt, wer etwas geklärt hat. Das Modell bekommt ihn nicht, für die
+  Regel zählt nur das Datum.
 - **Eine Korrektur zählt nach Datum, nicht nach Rang.** Sie schlägt, was älter ist; ein neuerer Chat löst
   sie ab. So veraltet sie von selbst. Gegen die Seite eines Menschen bleibt der Widerspruch sichtbar.
 - **Für Spine ist sie eine Quelle wie ein Chat**, mit eigener Art (`correction`). Sie läuft damit durch
