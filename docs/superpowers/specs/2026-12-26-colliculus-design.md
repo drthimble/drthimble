@@ -9,7 +9,7 @@ eigenen Ausgang.
 
 Wer viel mit KI spricht, stellt sich manche Fragen immer wieder, lässt andere liegen und
 widerspricht sich ab und zu. Colliculus sammelt diese Fragen, lässt sie mit jeder Antwort wachsen und
-hält sie bereit. Wer Luft hat, holt sich über seinen Agenten oder im Browser ein, zwei davon.
+hält sie bereit. Wer Luft hat, holt sich über seinen Agenten ein, zwei davon und spricht darüber.
 
 Thalamus liest Wissen aus, Colliculus hilft, es aufzubauen. Eine Antwort kommt als Chat über Spine
 von selbst zurück.
@@ -69,8 +69,8 @@ keine persönlichen Fragen tragen. **Eigene App**, damit Spine nicht komplexer w
 
 ```
 Chats → Spine → Wikis ──(liest)──→ Colliculus ──/mcp──→ Agent ──→ Gespräch
-          ↑                          └── Browser ──→ Antwort            │
-          └───────────── beides kommt als Chat zurück ──────────────────┘
+          ↑                          └── Browser: ansehen, sortieren    │
+          └───────────── das Gespräch kommt als Chat zurück ────────────┘
 ```
 
 ## Teil 1: Spine
@@ -96,18 +96,11 @@ Die Zusammenfassung bekommt ein Pflichtfeld `user_questions`, null bis drei Sät
   neu zusammenfassen“ beides. Changelog und Doku nennen Schritte und Kosten.
 - Eigene Prompts oder Vorlagen muss man selbst ergänzen. Das steht im Changelog.
 
-### Neue Quelle: Antworten aus dem Browser
-
-Eine Antwort im Browser ist kein Chat, Spine sähe sie nie. Colliculus legt sie deshalb als kurzes
-Gespräch (Frage, Antwort, Datum) in seinem Ordner ab, und Spine bekommt dafür ein Quellformat
-`colliculus`. Danach läuft alles wie bei jedem Chat. Antworten über den Agenten brauchen das nicht,
-denn dieses Gespräch importiert Spine ohnehin.
-
 ## Teil 2: Colliculus
 
 ### Was eine Frage ist
 
-Eine feste Kennung (`q-7f3k`), die nie neu vergeben wird, Text, „Worum es geht“ in einem Satz, Tags und Themen ihrer Chats, die Belege (Chats mit Datum oder eine Wiki-Seite), Antworten,
+Eine kurze Kennung (`q-7f3k`), Text, „Worum es geht“ in einem Satz, Tags und Themen ihrer Chats, die Belege (Chats mit Datum oder eine Wiki-Seite), Antworten,
 Vorgänger (bei einer Folgefrage) und die Wiki, aus der sie stammt. **Wiederkehrend** ist sie, wenn sie
 an mindestens drei Tagen gestellt wurde; das zählt der Code.
 
@@ -126,8 +119,7 @@ Chat nach. Dass er an die Wikis oder Hindsight kommt, setzt Colliculus voraus.
   und ergänzt sie, statt sie doppelt anzulegen. Damit Gelöschtes nicht aus alten Chats
   zurückkommt, muss ab dem zweiten Mal mindestens ein Chat neuer sein als der letzte Durchgang.
 - **Neue Chats** können eine Frage wieder stellen (Datum und Chat kommen dazu) oder neue bringen,
-  so viele, wie wirklich darin stecken. Sie ändern nie den Wortlaut einer bestehenden Frage. Chats der
-  Quelle `colliculus` überspringt der Lauf, denn ihre Antworten kennt er schon.
+  so viele, wie wirklich darin stecken. Sie ändern nie den Wortlaut einer bestehenden Frage.
 - **Widersprüche**: Das Modell wählt nur die, die der Nutzer selbst entscheiden muss. Verschwindet
   der Eintrag aus der Themenseite, schließt der Code die Frage.
 
@@ -154,10 +146,14 @@ nicht aus demselben Thema.
 
 | Reaktion | Wirkung |
 |---|---|
-| **Antworten** | wird gespeichert; vielleicht folgt eine Folgefrage |
+| **Besprechen** (nur im Agenten) | das Ergebnis wird gespeichert; vielleicht folgt eine Folgefrage |
 | **Später** | 14 Tage nicht angeboten |
-| **Löschen** | weg, ohne Protokoll, nur die Kennung bleibt vergeben. Taucht sie in neuen Chats wieder auf, darf sie wiederkommen |
+| **Löschen** | weg, ohne Protokoll. Taucht sie in neuen Chats wieder auf, darf sie wiederkommen |
 | **Nicht noch mal** | weg, und ihr Text kommt auf eine kurze Liste, die der Nutzer bearbeiten kann und die jeder Lauf mitbekommt |
+
+**Beantwortet wird nur im Agenten.** Oft gehört eine Websuche dazu, oder es wird ein Gespräch daraus; ein
+Antwortfeld im Browser könnte beides nicht. Das Gespräch kommt außerdem von selbst über Spine zurück.
+Im Browser lassen sich Fragen ansehen und sortieren.
 
 Wird ein Chat in Spine gelöscht, verschwindet er auch hier als Beleg; hat eine Frage dann keinen Beleg
 und keine Antwort mehr, geht sie mit. Fehlt die Wiki oder ist eine Datei unlesbar, wird nichts aufgeräumt.
@@ -189,10 +185,11 @@ Colliculus ändert keine Wiki. Die Antwort wird ein Chat, und Spines vorhandene 
 
 ### Der Ausgang: `/mcp`
 
-- `next_questions(count = 1, wiki = "", topic = "")`: ein paar Fragen mehr als verlangt, dazu der
+- `next_questions(count = 1, wiki = "", topic = "", id = "")`: mit `id` genau diese eine, sonst ein paar Fragen mehr als verlangt, dazu der
   Freitext. Der Agent nimmt daraus die passendsten. Je Frage: Kennung, „Worum es geht“, frühere
   Antworten, Titel, Datum, `chat_id` und Pfad der Chats.
-- `answer_question(id, answer)`: die Antwort in ein, zwei Sätzen.
+- `answer_question(id, result)`: was bei dem Gespräch herauskam, in wenigen Sätzen: was der Nutzer sagte
+  oder entschied, was eine Suche ergab und was offen blieb.
 - `mark_question(id, state)`: `later`, `delete` oder `never`.
 
 Anleitung für den Agenten: eine Frage nach der anderen; vorher kurz nachsehen, ob sie noch aktuell
@@ -210,10 +207,11 @@ Colliculus        [Home]  [Team-Wiki]
   Fragen          Gibt es inzwischen einen besseren Akkuschrauber für dich?
   Erledigt        wiederkehrend · 5-mal gefragt, zuletzt 9.11. · diy
   Freitext        Letztes Ergebnis: Der alte reicht noch, solange der Akku hält.
-  Verbinden       [ Antwort …                                        ] [Antworten]
+  Verbinden       q-7f3k  [Im Agenten besprechen]
   Einstellungen   [Später]  [Löschen]  [Nicht noch mal]
 ```
 
+**Im Agenten besprechen** kopiert einen Satz mit der Kennung, den man dem Agenten schickt.
 **Erledigt** zeigt beantwortete Fragen mit ihrer Kette. **Freitext** enthält auch die Liste „Nicht noch
 mal“. Deutsch und Englisch, hell und dunkel, im Aussehen der Geschwister. Eine leere Liste ist kein
 Fehler: „Gerade keine offene Frage.“
@@ -258,7 +256,7 @@ Colliculus mit, ohne es zu starten.
 1. **Spines neues Feld.** Erst an etwa 30 Chats prüfen, dann erscheint es, und der Nutzer lässt alle
    Chats neu zusammenfassen.
 2. **Die App** mit der Home-Wiki: Wiederkehrendes, neue Chats, Folgefragen, Seite **Fragen**, `/mcp`,
-   Freitext. Dazu Spines Quelle für Antworten aus dem Browser.
+   Freitext.
 3. **Benutzen, vier Wochen.** Holt sich der Nutzer von selbst Fragen, und entstehen daraus
    Gespräche? Wenn nicht, wird erst geklärt, warum.
 4. **Weitere Wikis** mit Widersprüchen.
