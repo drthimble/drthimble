@@ -7,11 +7,11 @@ python3 build_zip.py --spine ../spine --thalamus ../thalamus --colliculus ../col
 
 A zip that is published is built on GitHub (`.github/workflows/release.yml`), from a tag:
 
-1. Spine and Thalamus have their release tags `v<release>`.
+1. Spine, Thalamus and Colliculus have their release tags `v<release>`.
 2. `CHANGELOG.md` gets a row for the new zip: its build (the local time, see
-   [Versions](versions.md)), the two releases and a note.
+   [Versions](versions.md)), the three releases and a note.
 3. The commit with that row goes to `main`, and the tag `build-<build>` onto it. The workflow
-   takes both parts at their tags, builds the zip with `--build <build>` and publishes it as a
+   takes the three parts at their tags, builds the zip with `--build <build>` and publishes it as a
    release with its checksum.
 
 `--spine`, `--thalamus` and `--colliculus` are all required: a git checkout of each part, checked
