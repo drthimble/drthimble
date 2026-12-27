@@ -1,9 +1,10 @@
 # <img src="icon/drthimble-day.svg" alt="" width="72" align="absmiddle"> Dr.Thimble
 
-**A long-term memory for your AI chats, on your own computer.** Dr.Thimble installs two programs
+**A long-term memory for your AI chats, on your own computer.** Dr.Thimble installs three programs
 with one script: [Spine](https://github.com/drthimble/spine) collects your chats from ChatGPT,
-Claude and other AI tools, and [Thalamus](https://github.com/drthimble/thalamus) lets your AI
-clients look things up in them. No Python setup needed.
+Claude and other AI tools, [Thalamus](https://github.com/drthimble/thalamus) lets your AI
+clients look things up in them, and [Colliculus](https://github.com/drthimble/colliculus) finds the
+questions in them worth talking about. No Python setup needed.
 
 [![A tour of Spine's app: approve a chat for a shared wiki, confirm an edit Spine proposes, and the topic page it writes](https://raw.githubusercontent.com/drthimble/spine/main/docs/images/spine-tour.gif)](https://github.com/drthimble/spine/blob/main/docs/spine-tour.md)
 
@@ -12,8 +13,8 @@ Too fast? [The same tour, step by step](https://github.com/drthimble/spine/blob/
 In full: Dr. Thaddeus C. Thimble's Marvellous Remembering Engine. It runs on macOS and Windows,
 and on Linux without a shortcut.
 
-- **Why.** For anyone who wants Spine and Thalamus without setting up Python, uv and package
-  versions: the installer fetches uv and a Python of its own, installs both with exactly the
+- **Why.** For anyone who wants them without setting up Python, uv and package
+  versions: the installer fetches uv and a Python of its own, installs each with exactly the
   package versions each of them locked, and makes the shortcut **Dr.Thimble**. Updating is the
   same script with a newer zip, and `--uninstall` removes everything again.
 
@@ -25,20 +26,22 @@ that builds the zip users install from.
   `install.cmd` (Windows), then start **Dr.Thimble**. See [Install](#install).
 - **All models on one Mac:** [the setup, step by step](docs/example-mac.md), on a Mac mini M4 Pro
   with 64 GB: LLM, embedding server, reranker and Hindsight, with the times they take.
-- **Maintainers:** `python3 build_zip.py --spine PATH --thalamus PATH` builds the zip. See
-  [Documentation](#documentation) and [Development](#development).
+- **Maintainers:** `python3 build_zip.py --spine PATH --thalamus PATH --colliculus PATH`
+  builds the zip. See [Documentation](#documentation) and [Development](#development).
 
-## Spine, Thalamus and Dr.Thimble
+## Spine, Thalamus, Colliculus and Dr.Thimble
 
 [Spine](https://github.com/drthimble/spine) collects your chats with AI tools and writes them
 into Hindsight banks and git wikis; [Thalamus](https://github.com/drthimble/thalamus) is the MCP
 server that lets your agents read them, with a token and rights per agent;
-[Dr.Thimble](https://github.com/drthimble/drthimble) installs both together. Each runs on its own
-as well: Spine without Thalamus, Thalamus alone (also in a container), Spine's core as a CLI
-without the app. Which wikis and banks to set up:
+[Colliculus](https://github.com/drthimble/colliculus) finds the questions in them that are worth
+talking about, and your agent asks you; [Dr.Thimble](https://github.com/drthimble/drthimble)
+installs all three together. Spine and Thalamus run on their own as well: Spine without Thalamus,
+Thalamus alone (also in a container), Spine's core as a CLI without the app. Which wikis and banks to set up:
 [a recommended memory setup](#a-recommended-memory-setup).
 
-Both read the same connection blocks; Spine can start Thalamus, and Thalamus can start Spine.
+Spine and Thalamus read the same connection blocks; Colliculus reads Spine's home wiki and its
+language model. Spine can start the other two, and each of them can start Spine.
 
 ## What you need besides
 
@@ -63,8 +66,9 @@ times.
 
 Users install Dr.Thimble from `DrThimble-<build>.zip`: download it from the
 [latest release](https://github.com/drthimble/drthimble/releases/latest). It holds one folder,
-`DrThimble-<build>/`, with Spine's wheel, the wheel of Thalamus, the versions of the packages
-each of them locked (`spine-constraints.txt`, `thalamus-constraints.txt`), `install.sh` with
+`DrThimble-<build>/`, with the wheels of Spine, Thalamus and Colliculus, the versions of the
+packages each of them locked (`spine-constraints.txt`, `thalamus-constraints.txt`,
+`colliculus-constraints.txt`), `install.sh` with
 `drthimble.icns` and `drthimble-night.icns` (macOS), `install.cmd` and `install.ps1` with
 `drthimble.ico` and `drthimble-night.ico` (Windows) and a short `README.txt`. Extract the whole zip first.
 
@@ -88,8 +92,8 @@ Then, in the extracted folder:
 
 The script first names itself (the full name and the zip's build). It checks for git,
 fetches [uv](https://docs.astral.sh/uv/) when it is missing, quits a running Spine
-(`spine-app --quit`) and a running Thalamus (`thalamus app --quit`), installs each wheel into an
-environment of its own with a Python 3.14 that uv fetches and manages itself (it never uses a
+(`spine-app --quit`), Thalamus (`thalamus app --quit`) and Colliculus (`colli app --quit`),
+installs each wheel into an environment of its own with a Python 3.14 that uv fetches and manages itself (it never uses a
 Python the machine has installed) and exactly the package versions in its constraints file
 (every install of one zip gets the same packages), makes the shortcut **Dr.Thimble** and starts
 Spine. From then on, start Dr.Thimble with that shortcut; it opens Spine.
@@ -110,21 +114,23 @@ Windows from the icon folder), and the script's last lines name the icon and how
 Thalamus gets no shortcut and does not start: it runs when the switch **Start Thalamus with
 Spine** is on (Spine's settings page **Data & instance**), or by hand with
 `thalamus app --include <spine.toml>` (the path of `spine.toml` is on the card **Instance** of
-that page); after that (or once the switch has been on), `thalamus app` is enough. A Thalamus
-that does not quit does not stop the script; it says so and goes on. A Spine that does not quit
-stops it, before anything has changed. The commands `spine`, `spine-app` and `thalamus` land
+that page); after that (or once the switch has been on), `thalamus app` is enough. The same holds
+for Colliculus: the switch **Start Colliculus with Spine**, or `colli app --include <spine.toml>`.
+A Thalamus or Colliculus that does not quit does not stop the script; it says so and goes on. A
+Spine that does not quit stops it, before anything has changed. The commands `spine`, `spine-app`,
+`thalamus` and `colli` land
 in uv's folder for tools; when that folder is not on your `PATH`, the script says how to add it.
 
 - **Update:** extract the new zip and run its script the same way. It quits Spine (a run that
-  is going on ends with it) and Thalamus, installs the new wheels over the old ones, makes the
-  shortcut again and starts Spine. The instance folders are not touched. If it keeps failing,
-  `uv tool uninstall drthimble-spine` (or `uv tool uninstall drthimble-thalamus`, when the
-  failing wheel is Thalamus's) and run the script again.
+  is going on ends with it), Thalamus and Colliculus, installs the new wheels over the old ones,
+  makes the shortcut again and starts Spine. The instance folders are not touched. If it keeps failing,
+  `uv tool uninstall drthimble-spine` (or `drthimble-thalamus` or `drthimble-colliculus`, when the
+  failing wheel is theirs) and run the script again.
 - **Uninstall:** `sh install.sh --uninstall` (macOS, Linux) or `install.cmd -Uninstall` in a
-  Command Prompt (Windows), in the extracted folder. It quits Spine and Thalamus and removes both
-  environments and the shortcut (on Windows also the folder `%LOCALAPPDATA%\drthimble` with the
-  shortcut's icon). uv, its Python and the instance folders with your data (Spine's and
-  Thalamus's, next to each other: `spine` and `thalamus`) stay; delete them yourself when you no
+  Command Prompt (Windows), in the extracted folder. It quits Spine, Thalamus and Colliculus and removes
+  their environments and the shortcut (on Windows also the folder `%LOCALAPPDATA%\drthimble` with the
+  shortcut's icon). uv, its Python and the instance folders with your data (next to
+  each other: `spine`, `thalamus` and `colliculus`) stay; delete them yourself when you no
   longer need them.
 - **Network:** the scripts need astral.sh (for uv), GitHub (uv's Python, on the first install)
   and PyPI (the packages); uv uses the proxy in `HTTPS_PROXY`. An offline zip does not exist yet.
@@ -163,10 +169,10 @@ person's page and rank last in the topic pages.
 For maintainers:
 
 - [docs/building.md](docs/building.md): building the zip and every check it runs.
-- [docs/versions.md](docs/versions.md): the releases of Spine and Thalamus, the build of a zip,
+- [docs/versions.md](docs/versions.md): the releases of the parts, the build of a zip,
   what fits together.
-- [docs/contract.md](docs/contract.md): what the installers and `build_zip.py` rely on in Spine
-  and Thalamus.
+- [docs/contract.md](docs/contract.md): what the installers and `build_zip.py` rely on in Spine,
+  Thalamus and Colliculus.
 - [docs/icons.md](docs/icons.md): the icons of the shortcut and how to build them.
 - [CHANGELOG.md](CHANGELOG.md): the published zips and the releases they hold.
 - [docs/superpowers/](docs/superpowers/): the design specs, plans and reviews (German).
@@ -183,7 +189,7 @@ uv run --with pytest pytest -q
 page). The tests that run `install.ps1` need `pwsh` on `PATH` and are skipped without it.
 
 Dr.Thimble has no dependencies of its own, so its `uv.lock` is not committed (`.gitignore`);
-the `uv.lock` files that pin the installs are Spine's and Thalamus's.
+the `uv.lock` files that pin the installs are those of the three parts.
 
 This repository's first state came from Spine's repository at `8963548`.
 
@@ -194,7 +200,7 @@ maintainer's own Mac before every release.
 
 ## About this project
 
-Thalamus, Spine and Dr.Thimble are a private project by Dr. Thimo-Christian Göllnitz.
+Thalamus, Spine, Colliculus and Dr.Thimble are a private project by Dr. Thimo-Christian Göllnitz.
 Most of the code was written by AI coding agents (Claude Code), steered, reviewed and tested by
 me; the design documents behind that work are in `docs/superpowers/`, in German.
 Support is best effort: issues are welcome, but there are no guarantees on response times, and I
