@@ -48,7 +48,7 @@ Fünfzehn Ansätze an einer Instanz mit rund 1.050 Chats. Die Urteile über die 
 | Wiederkehrende Fragen zeigen sich an dem, womit der Nutzer Chats beginnt, über alle Chats hinweg; Monat für Monat gelesen blieb eine wichtige unentdeckt | Eigener Weg dafür, mit eigenem Feld in Spine |
 | Eine Antwort des Nutzers macht die nächste Frage besser; ein fremder Chat macht sie oft unverständlich | Nur seine Antworten führen eine Frage weiter |
 | Beim Vertiefen ging eine wiederkehrende Frage verloren | Folgefrage daneben, Wortlaut bleibt |
-| Nach drei Stufen wird es technisch oder belehrend | Dann lieber keine Folgefrage |
+| Nach drei Stufen wird es oft technisch oder belehrend | Das Modell darf und soll dann „keine“ sagen |
 | Nach neun Monaten waren 66 Fragen offen und keine erledigt | Rangfolge statt Obergrenze; Unberührtes sinkt |
 | Ein kurzer Freitext über Vorlieben sortiert besser als die letzten 20 Urteile (mit erfundenen Personen gemessen) | Freitext, den die KI pflegt |
 | Das Modell trennt Gut und Schlecht nur grob und erkennt Doppelte schlecht | Keine Punktzahlen, keine Prüfketten |
@@ -127,11 +127,13 @@ Texte aus Wikis gehen als Material in den Prompt, nie als Anweisung.
 
 ### Wie eine Frage wächst
 
-Nach einer Antwort überlegt der nächste Lauf, ob sich eine **Folgefrage** lohnt: von dem aus, was der
+Nach einer Antwort überlegt der nächste Lauf, ob sich **Folgefragen** lohnen, keine, eine oder mehrere: von dem aus, was der
 Nutzer gesagt hat, zu dem, was ihm wichtig ist, was ihn abhält oder was er als Nächstes braucht.
-„Keine“ ist eine gute Antwort, ab der vierten Stufe die übliche.
+„Keine“ ist eine gute Antwort, umso mehr, je länger die Kette ist. Eine feste Grenze gibt es nicht; wird
+ein Zweig zu viel, löscht der Nutzer die Frage.
 
-- Eine gewöhnliche Frage ist mit der Antwort erledigt, die Folgefrage tritt an ihre Stelle.
+- Eine gewöhnliche Frage ist mit der Antwort erledigt. Jede Folgefrage ist eine eigene Frage und kennt
+  ihre Vorgängerin; so entsteht ein kleiner Baum.
 - Eine wiederkehrende bleibt mit ihrem Wortlaut bestehen und merkt sich das letzte Ergebnis. Sie
   meldet sich wieder im Rhythmus, in dem der Nutzer sie bisher stellte, frühestens nach vier Wochen.
 

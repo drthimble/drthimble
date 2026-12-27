@@ -15,13 +15,14 @@
 - Repo `colliculus` neben den Geschwistern, Projekt `drthimble-colliculus`, Paket `src/colliculus`, Kommando `colli`, Apache 2.0, `requires-python = ">=3.14"`.
 - Code, Doku und Prompts auf Englisch, Seiten auf Deutsch und Englisch, Zeilen bis 120 Zeichen. Keine privaten Beispiele: Das Repo wird später öffentlich.
 - Colliculus schreibt nie in Spines Dateien oder in eine Wiki, liest Spines Datenbank nicht und importiert keinen Spine-Code.
+- Eine Antwort kann keine, eine oder mehrere Folgefragen haben; eine Kette hat keine feste Grenze.
 - Nur eine Antwort des Nutzers führt eine Frage weiter. Ein Chat ändert nie den Wortlaut einer Frage.
 - Keine Obergrenze für offene Fragen, keine Punktzahl vom Modell.
 - Beantwortet wird nur über MCP. Der Browser zeigt Fragen und kennt „Später“, „Löschen“ und „Nicht noch mal“.
 - Jede Frage hat eine Kennung `q-` plus vier Zeichen aus `23456789abcdefghjkmnpqrstuvwxyz` (`q-7f3k`), zufällig
   gezogen und unter den vorhandenen Fragen eindeutig.
 - Einstellungen mit Standard: `later_days = 14`, `recurring_every_weeks = 4`, `recurring_months = 12`.
-- Konstanten im Code: neue Chats lesen ab 10 wartenden oder einem seit 3 Tagen; wiederkehrend ab 3 verschiedenen Tagen; frühestens nach 28 Tagen erneut; höchstens 4 Fragen in einer Kette; Freitext der KI höchstens 700 Zeichen, gepflegt nach 5 Reaktionen.
+- Konstanten im Code: neue Chats lesen ab 10 wartenden oder einem seit 3 Tagen; wiederkehrend ab 3 verschiedenen Tagen; frühestens nach 28 Tagen erneut; Freitext der KI höchstens 700 Zeichen, gepflegt nach 5 Reaktionen.
 - Texte aus der Wiki gehen als Material in den Prompt, nie als Anweisung. Protokolle enthalten keine Fragetexte, keine Antworten und keine Schlüssel.
 - Tests ohne Modell und Netz: `uv run pytest -q`; Stil: `uvx ruff check`.
 
@@ -175,7 +176,7 @@ class Store:
     def add(self, text: str, about: str, chats: Sequence[Chat], *, parent: str | None = None, now: str) -> str
     def ask_again(self, id: str, chats: Sequence[Chat]) -> bool     # False: gone or done meanwhile
     def answer(self, id: str, text: str, now: str) -> bool
-    def settle(self, answer_id: int, result: str, followup: tuple[str, str] | None, now: str) -> str | None
+    def settle(self, answer_id: int, result: str, followups: Sequence[tuple[str, str]], now: str) -> list[str]
     def later(self, id: str, until: str) -> bool
     def delete(self, id: str) -> str | None     # its text, None when it is gone
     def offered(self, ids: Sequence[str], now: str) -> None
@@ -190,21 +191,21 @@ class Store:
     def transaction(self) -> Iterator[None]
 ```
 
-`settle`: Eine gewöhnliche Frage wird `done`; eine wiederkehrende bleibt offen, mit `hidden_until` = heute plus ihr Rhythmus (Median der Abstände ihrer `asked_days`, mindestens 28 Tage). `followup` ist (Text, Worum) und erbt die Belege.
+`settle`: Eine gewöhnliche Frage wird `done`; eine wiederkehrende bleibt offen, mit `hidden_until` = heute plus ihr Rhythmus (Median der Abstände ihrer `asked_days`, mindestens 28 Tage). Jede Folgefrage ist (Text, Worum), wird eine eigene Frage mit `parent` und erbt die Belege.
 
 - [ ] **Step 1: Tests schreiben**
 
 ```python
 def test_three_days_make_a_question_recurring_three_chats_of_one_day_do_not(store): ...
-def test_an_answered_question_is_done_and_its_followup_takes_its_place(store):
-    # followup: parent, depth 2, same evidence; the first one state "done" with result
+def test_an_answered_question_is_done_and_its_followups_take_its_place(store):
+    # two followups: parent, depth 2, same evidence; the first one state "done" with result
 def test_a_recurring_question_stays_with_its_text_and_comes_back_in_its_rhythm(store):
     # asked 06-01, 07-15, 08-31 (gaps 44, 47) and answered 09-10 -> open, hidden_until 09-10 + 45 days;
     # asked three days in a row -> 28 days
 def test_deleting_leaves_nothing_of_the_question(store): ...
 def test_a_taken_id_is_drawn_again(store, monkeypatch): ...
 def test_a_result_for_a_deleted_question_changes_nothing(store):
-    # ask_again and settle after delete -> False / None, no new question
+    # ask_again and settle after delete -> False / [], no new question
 def test_two_answers_before_a_run_are_both_kept(store): ...
 def test_a_changed_chat_waits_again_a_rewritten_summary_does_not(store): ...   # by fingerprint
 def test_forget_missing_drops_evidence_and_a_question_without_any(store):
@@ -355,16 +356,17 @@ def never_again(folder: Path, text: str) -> None         # one line more, no dup
 def care(store, model, folder, *, language, tally) -> bool        # True when ai.md was rewritten
 ```
 
-- [ ] **Step 1: Tests schreiben**: Der Aufruf bekommt die ganze Kette mit Antworten; eine leere Folgefrage erledigt nur; ab der vierten Frage einer Kette gibt es keinen Aufruf mehr, die Antwort selbst ist das Ergebnis; ein gescheiterter Aufruf lässt die Antwort unbehandelt. `care` läuft erst ab 5 Reaktionen, kürzt auf 700 Zeichen an einer Zeilengrenze, lässt `mine.md` und `never.md` unberührt und verwirft genau die verarbeiteten Reaktionen; scheitert der Aufruf, bleiben sie.
+- [ ] **Step 1: Tests schreiben**: Der Aufruf bekommt die ganze Kette mit Antworten; ohne Folgefragen ist die Frage nur erledigt; zwei Folgefragen werden zwei Fragen mit derselben Vorgängerin; leere fallen weg; ein gescheiterter Aufruf lässt die Antwort unbehandelt. `care` läuft erst ab 5 Reaktionen, kürzt auf 700 Zeichen an einer Zeilengrenze, lässt `mine.md` und `never.md` unberührt und verwirft genau die verarbeiteten Reaktionen; scheitert der Aufruf, bleiben sie.
 - [ ] **Step 2:** → FAIL.
 - [ ] **Step 3: Prompts.** `followup.md`:
 
 ```
 A user talked with an assistant about a question from their notebook; you get what came out of it. "result": what came out of it, one short sentence in $language.
-"question": the next question, when one is worth asking, else "". Go on from what they said to what matters to them, what
+"questions": the next questions worth asking: often none, usually one, several only when the talk opened several
+directions. Go on from what they said to what matters to them, what
 holds them back or what they need next. "Which heater suits the greenhouse?" - the answer: only to overwinter lemons -
 "Isn't frost-free enough for the lemons?" Do not lecture, do not turn to technical detail, do not repeat a question of
-the chain. None is a good answer, the more so the longer the chain. Write like a friend, one or two short sentences,
+the chain. No question is a good answer, the more so the longer the chain. Write like a friend, one or two short sentences,
 addressing the user directly (in German: Du). "about": what matters to them in it, half a sentence.
 ```
 
