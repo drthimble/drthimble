@@ -454,10 +454,11 @@ async def test_mark_question_later_delete_never(...):
     # never adds the text to never.md
 async def test_ids_are_taken_as_agents_write_them(...):
     # "q-7f3k", "Q-7F3K" and "7f3k" are the same; an unknown or deleted id says so and changes nothing
+async def test_the_rule_to_look_first_is_in_the_instructions_and_the_tool(...): ...
 async def test_an_empty_notebook_says_so_and_is_no_error(...): ...
 ```
 
-- [ ] **Step 3:** → FAIL. **Step 4: Umsetzen.** Drei Werkzeuge nach dem Entwurf (`wiki` entfällt bis zu den weiteren Wikis). Ein Token in `secrets/mcp.token`, beim ersten Start erzeugt, geprüft von einem `TokenVerifier` in konstanter Zeit. Die Server-Anleitung ist der Absatz „Anleitung für den Agenten“ aus dem Entwurf, auf Englisch. Der Lauf prüft jede Minute in einem Thread, was fällig ist, und endet beim Beenden nach dem laufenden Paket.
+- [ ] **Step 3:** → FAIL. **Step 4: Umsetzen.** Drei Werkzeuge nach dem Entwurf (`wiki` entfällt bis zu den weiteren Wikis). Ein Token in `secrets/mcp.token`, beim ersten Start erzeugt, geprüft von einem `TokenVerifier` in konstanter Zeit. Die Server-Anleitung ist „Anleitung für den Agenten“ aus dem Entwurf, auf Englisch; weil manche Clients sie verwerfen, steht „erst nachsehen, dann mit dem Fund fragen“ auch in der Beschreibung von `next_questions`. Der Lauf prüft jede Minute in einem Thread, was fällig ist, und endet beim Beenden nach dem laufenden Paket.
 - [ ] **Step 5:** ganze Suite → PASS. **Step 6: Commit** `feat: the app, its guard and the MCP tools`
 
 ---
