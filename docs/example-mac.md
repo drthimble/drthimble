@@ -15,7 +15,9 @@ memory.
 | Thalamus' ranking of the hits | llama.cpp | [bge-reranker-v2-m3](https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF), `Q8_0` | 8082 | under 1 GB |
 | Memory banks (optional) | [Hindsight](https://github.com/hindsightai/hindsight) in a container | uses the three above | 8888 | 3 GB reserved |
 
-Take it step by step: the LLM alone is all Spine needs for its wikis. The embedding server and the
+Take it step by step: the LLM alone is all Spine needs for its wikis, and Colliculus asks the same
+one for its questions (its first search over a long history takes a while:
+[what it costs](https://github.com/drthimble/colliculus/blob/main/docs/how-it-works.md#what-it-costs)). The embedding server and the
 reranker add Thalamus' search by meaning, Hindsight the memory banks.
 
 ## 1. The programs and a key

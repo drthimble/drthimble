@@ -13,17 +13,17 @@ Too fast? [The same tour, step by step](https://github.com/drthimble/spine/blob/
 In full: Dr. Thaddeus C. Thimble's Marvellous Remembering Engine. It runs on macOS and Windows,
 and on Linux without a shortcut.
 
-- **Why.** For anyone who wants them without setting up Python, uv and package
-  versions: the installer fetches uv and a Python of its own, installs each with exactly the
-  package versions each of them locked, and makes the shortcut **Dr.Thimble**. Updating is the
+- **Why.** For anyone who wants them without setting up Python, uv and package versions: the
+  installer fetches uv and a Python of its own, installs each with exactly the package versions it
+  locked, and makes the shortcut **Dr.Thimble**. Updating is the
   same script with a newer zip, and `--uninstall` removes everything again.
 
 This repository holds no program of its own: it holds the installers, the icon and the script
 that builds the zip users install from.
 
 - **Users:** download the zip of the
-  [latest release](https://github.com/drthimble/drthimble/releases/latest), extract it, run `sh install.sh` (macOS, Linux) or double-click
-  `install.cmd` (Windows), then start **Dr.Thimble**. See [Install](#install).
+  [latest release](https://github.com/drthimble/drthimble/releases/latest), extract it, run
+  `sh install.sh` (macOS, Linux) or double-click `install.cmd` (Windows), then start **Dr.Thimble**. See [Install](#install).
 - **All models on one Mac:** [the setup, step by step](docs/example-mac.md), on a Mac mini M4 Pro
   with 64 GB: LLM, embedding server, reranker and Hindsight, with the times they take.
 - **Maintainers:** `python3 build_zip.py --spine PATH --thalamus PATH --colliculus PATH`
@@ -37,8 +37,8 @@ server that lets your agents read them, with a token and rights per agent;
 [Colliculus](https://github.com/drthimble/colliculus) finds the questions in them that are worth
 talking about, and your agent asks you; [Dr.Thimble](https://github.com/drthimble/drthimble)
 installs all three together. Spine and Thalamus run on their own as well: Spine without Thalamus,
-Thalamus alone (also in a container), Spine's core as a CLI without the app. Which wikis and banks to set up:
-[a recommended memory setup](#a-recommended-memory-setup).
+Thalamus alone (also in a container), Spine's core as a CLI without the app. Which wikis and banks
+to set up: [a recommended memory setup](#a-recommended-memory-setup).
 
 Spine and Thalamus read the same connection blocks; Colliculus reads Spine's home wiki and its
 language model. Spine can start the other two, and each of them can start Spine.
@@ -50,7 +50,7 @@ enter the address. Each is optional; an LLM is enough to start with.
 
 | | For | Without it |
 |---|---|---|
-| **An LLM** (any OpenAI-compatible server) | Spine's summaries, tags and wikis | Spine still collects the chats and passes them on to Hindsight, without tags and wikis |
+| **An LLM** (any OpenAI-compatible server) | Spine's summaries, tags and wikis, and Colliculus' questions | Spine still collects the chats and passes them on to Hindsight, without tags and wikis; Colliculus finds nothing |
 | **[Hindsight](https://github.com/hindsightai/hindsight)**, a memory server | the memory banks | you use the wikis alone |
 | **An embedding server and a reranker** | Thalamus' wiki search by meaning, and `memory_search_all`, one search across all sources | the wiki search matches words only, and `memory_search_all` is off |
 
@@ -68,9 +68,9 @@ Users install Dr.Thimble from `DrThimble-<build>.zip`: download it from the
 [latest release](https://github.com/drthimble/drthimble/releases/latest). It holds one folder,
 `DrThimble-<build>/`, with the wheels of Spine, Thalamus and Colliculus, the versions of the
 packages each of them locked (`spine-constraints.txt`, `thalamus-constraints.txt`,
-`colliculus-constraints.txt`), `install.sh` with
-`drthimble.icns` and `drthimble-night.icns` (macOS), `install.cmd` and `install.ps1` with
-`drthimble.ico` and `drthimble-night.ico` (Windows) and a short `README.txt`. Extract the whole zip first.
+`colliculus-constraints.txt`), `install.sh` with `drthimble.icns` and `drthimble-night.icns`
+(macOS), `install.cmd` and `install.ps1` with `drthimble.ico` and `drthimble-night.ico` (Windows)
+and a short `README.txt`. Extract the whole zip first.
 
 Install git once (the wikis are git repositories); the scripts check for it but do not install
 it:
@@ -163,6 +163,9 @@ A bank of summaries (`content = "summary"`) costs about a third to fill and suit
 keeps less of the why. If your agents should keep notes of their own, let them write agent pages
 in a wiki that allows it (`agents = true`): their pages count as unverified, never touch a
 person's page and rank last in the topic pages.
+
+Once the home wiki has some chats, switch on Colliculus: it finds the questions you keep coming
+back to, and an agent with access to these layers looks there before it asks you.
 
 ## Documentation
 

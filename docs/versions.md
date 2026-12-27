@@ -1,7 +1,7 @@
 # Versions
 
-Dr.Thimble itself has no version. Spine, Thalamus and Colliculus each count their own **release**, and every
-zip gets a **build number**.
+Dr.Thimble itself has no version. Spine, Thalamus and Colliculus each count their own **release**,
+and every zip gets a **build number**.
 
 - **Release** of a part: major.feature.bugfix (`2.1.3`), in `version` of the part's own
   `pyproject.toml`. Pre-releases are written the way Python (PEP 440) writes them, as `rc`, `b`
