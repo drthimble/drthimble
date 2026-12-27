@@ -1,14 +1,14 @@
 #!/bin/sh
-# Installs, updates or uninstalls Dr.Thimble (Spine and Thalamus) on macOS (and, without a
-# shortcut, on Linux) from the unpacked zip: Spine's wheel next to this script goes into its own
-# environment with uv, and a small ~/Applications/DrThimble.app starts Spine's app. The wheel of
-# Thalamus next to it goes into an environment of its own as well, without a shortcut. Run it in
-# the Terminal: sh install.sh
+# Installs, updates or uninstalls Dr.Thimble (Spine, Thalamus and Colliculus) on macOS (and,
+# without a shortcut, on Linux) from the unpacked zip: Spine's wheel next to this script goes into
+# its own environment with uv, and a small ~/Applications/DrThimble.app starts Spine's app. The
+# wheels of Thalamus and Colliculus next to it go into environments of their own as well, without a
+# shortcut. Run it in the Terminal: sh install.sh
 set -eu
 
 me="install.sh"
 # The build of this zip (its local time, e.g. 26k26p07); build_zip.py fills it in. Dr.Thimble has
-# no version of its own: Spine and Thalamus have their releases, the zip is one build of both.
+# no version of its own: each part has its releases, the zip is one build of all three.
 drthimble_build='{build}'
 # A missing uv is fetched in this version, so that every first install gets the same uv; an uv
 # that is already there is used as it is. install.ps1 names the same version.
@@ -20,22 +20,22 @@ icon=""
 
 usage() {
     cat <<EOF
-Dr.Thimble build $drthimble_build: installs Spine and Thalamus.
+Dr.Thimble build $drthimble_build: installs Spine, Thalamus and Colliculus.
 
 usage: sh install.sh [--icon day|night | --uninstall | --help]
 
-Without an argument, installs Spine and Thalamus from the wheels next to this script, or
-updates them: quits a running Spine and Thalamus, installs both wheels with uv (fetching uv
-first if it is missing), makes the shortcut ~/Applications/DrThimble.app (macOS; it opens
-Spine) and starts Spine once. Thalamus runs when it is switched on in Spine's settings, or by
-hand with thalamus app --include <spine.toml>; after that (or once the switch has been on),
-thalamus app is enough.
+Without an argument, installs Spine, Thalamus and Colliculus from the wheels next to this
+script, or updates them: quits those that run, installs the wheels with uv (fetching uv first if
+it is missing), makes the shortcut ~/Applications/DrThimble.app (macOS; it opens Spine) and
+starts Spine once. Thalamus and Colliculus run when they are switched on in Spine's settings, or
+by hand with thalamus app --include <spine.toml> and colli app --include <spine.toml>; after that
+(or once the switch has been on), thalamus app and colli app are enough.
 
   --icon day|night  the icon of the shortcut (macOS): day is the light icon, night the painted
                logo. An app icon does not change with the system's mode, so pick one; an
                update keeps the one chosen last, without --icon a first install takes day
-  --uninstall  quits Spine and Thalamus and removes both and the shortcut DrThimble.app; the
-               instance folders with your data and uv itself stay
+  --uninstall  quits Spine, Thalamus and Colliculus and removes them and the shortcut
+               DrThimble.app; the instance folders with your data and uv itself stay
   --help       shows this text
 EOF
 }
@@ -53,7 +53,7 @@ is_darwin() {
     [ "$(uname -s)" = Darwin ]
 }
 
-# The instance folder of the program $1 (spine or thalamus): both put it in the same place.
+# The instance folder of the part $1 (spine, thalamus or colliculus): all put it in the same place.
 instance_dir() {
     if is_darwin; then
         printf '%s\n' "$HOME/Library/Application Support/$1"
@@ -63,7 +63,7 @@ instance_dir() {
 }
 
 # Sets found (absolute path) and found_version (its release) to the one wheel of the part $1
-# (spine or thalamus) next to this script (find_wheel sets here), drthimble_$1-*.whl, as its
+# (spine, thalamus or colliculus) next to this script (find_wheel sets here), drthimble_$1-*.whl, as its
 # project is drthimble-$1: exactly one must lie there, so that an update never installs a stale
 # one by accident. Sets found_constraints to $1-constraints.txt next to it: the
 # versions the project locked (uv.lock), which build_zip.py exports into the zip; uv installs
@@ -177,15 +177,24 @@ quit_app() {
     esac
 }
 
-# Stops a running Thalamus before its files are swapped. Unlike Spine, a Thalamus that does not
-# stop holds nothing up (its own message says why): it runs on its own, for the agents, and the
-# install replaces its files all the same.
-quit_thalamus() {
-    [ -x "$bin/thalamus" ] || return 0
-    thalamus_rc=0
-    "$bin/thalamus" app --quit || thalamus_rc=$?
-    [ "$thalamus_rc" -eq 0 ] ||
-        say "Thalamus did not stop (thalamus app --quit: rc $thalamus_rc); going on"
+# Sets colliculus_wheel, colliculus_version and colliculus_constraints, like find_thalamus_wheel.
+find_colliculus_wheel() {
+    find_one_wheel colliculus
+    colliculus_wheel=$found
+    colliculus_version=$found_version
+    colliculus_constraints=$found_constraints
+}
+
+# Stops the running companion app $1 (Thalamus or Colliculus) with its command $2 before its files
+# are swapped; an install from before it came along has none. Unlike Spine, one that does not stop
+# holds nothing up (its own message says why): it runs on its own, for the agents, and the install
+# replaces its files all the same.
+quit_companion() {
+    [ -x "$bin/$2" ] || return 0
+    companion_rc=0
+    "$bin/$2" app --quit || companion_rc=$?
+    [ "$companion_rc" -eq 0 ] ||
+        say "$1 did not stop ($2 app --quit: rc $companion_rc); going on"
 }
 
 # Sets icon (day or night) and icon_name, the name of its .icns without .icns: --icon decides;
@@ -230,14 +239,15 @@ install_app() {
         die "uv could not install $wheel"
 }
 
-# Thalamus goes into an environment of its own, with the same Python as Spine and the versions
-# Thalamus locked (see install_app).
+# The companion app $1 (Thalamus or Colliculus) of the version $2 goes into an environment of its
+# own, from the wheel $3, with the same Python as Spine and the versions it locked ($4; see
+# install_app).
 # No shortcut and no start: it runs when it is switched on in Spine's settings, or by hand
-# (thalamus app --include <spine.toml> once, then thalamus app).
-install_thalamus() {
-    say "installing Thalamus $thalamus_version with uv"
-    UV_PYTHON_PREFERENCE=only-managed "$uv" tool install --force --python '3.14' -c "$thalamus_constraints" "$thalamus_wheel" ||
-        die "uv could not install $thalamus_wheel"
+# (<command> app --include <spine.toml> once, then <command> app).
+install_companion() {
+    say "installing $1 $2 with uv"
+    UV_PYTHON_PREFERENCE=only-managed "$uv" tool install --force --python '3.14' -c "$4" "$3" ||
+        die "uv could not install $3"
 }
 
 # The program of the bundle, Dr.Thimble's shortcut, starts spine-app in the background and ends
@@ -333,6 +343,7 @@ run_install() {
     greet
     find_wheel
     find_thalamus_wheel
+    find_colliculus_wheel
     need_git
     need_uv
     bin=$("$uv" tool dir --bin) || die "uv tool dir --bin failed"
@@ -340,14 +351,16 @@ run_install() {
         check_bundle
     fi
     quit_app
-    quit_thalamus
+    quit_companion Thalamus thalamus
+    quit_companion Colliculus colli
     install_app
-    install_thalamus
+    install_companion Thalamus "$thalamus_version" "$thalamus_wheel" "$thalamus_constraints"
+    install_companion Colliculus "$colliculus_version" "$colliculus_wheel" "$colliculus_constraints"
     if is_darwin; then
         make_bundle
     fi
     start_app
-    say "Spine $version and Thalamus $thalamus_version are installed: the commands spine, spine-app and thalamus are in $bin"
+    say "Spine $version, Thalamus $thalamus_version and Colliculus $colliculus_version are installed: the commands spine, spine-app, thalamus and colli are in $bin"
     if is_darwin; then
         say "shortcut: $app_bundle (start Dr.Thimble from there, Launchpad or Spotlight; it opens Spine)"
         if [ "$icon" = night ]; then
@@ -361,7 +374,7 @@ run_install() {
     say "your data stay in the instance folder $(instance_dir spine)"
     case ":$PATH:" in
         *":$bin:"*) ;;
-        *) say "$bin is not on your PATH: to use spine, spine-app and thalamus in the Terminal, run \"$uv\" tool update-shell and open a new Terminal window" ;;
+        *) say "$bin is not on your PATH: to use spine, spine-app, thalamus and colli in the Terminal, run \"$uv\" tool update-shell and open a new Terminal window" ;;
     esac
 }
 
@@ -372,7 +385,8 @@ run_uninstall() {
     if [ -n "$uv" ]; then
         bin=$("$uv" tool dir --bin) || die "uv tool dir --bin failed"
         quit_app
-        quit_thalamus
+        quit_companion Thalamus thalamus
+        quit_companion Colliculus colli
         tools=$("$uv" tool list) || die "uv tool list failed"
         if printf '%s\n' "$tools" | grep -q '^drthimble-spine '; then
             "$uv" tool uninstall drthimble-spine || die "uv could not uninstall drthimble-spine"
@@ -382,12 +396,16 @@ run_uninstall() {
             "$uv" tool uninstall drthimble-thalamus || die "uv could not uninstall drthimble-thalamus"
             say "removed Thalamus"
         fi
+        if printf '%s\n' "$tools" | grep -q '^drthimble-colliculus '; then
+            "$uv" tool uninstall drthimble-colliculus || die "uv could not uninstall drthimble-colliculus"
+            say "removed Colliculus"
+        fi
     fi
     if [ -e "$app_bundle" ]; then
         rm -rf "$app_bundle"
         say "removed the shortcut $app_bundle"
     fi
-    say "the instance folders $(instance_dir spine) and $(instance_dir thalamus) stay; delete them yourself if you no longer need your data"
+    say "the instance folders $(instance_dir spine), $(instance_dir thalamus) and $(instance_dir colliculus) stay; delete them yourself if you no longer need your data"
 }
 
 case $# in

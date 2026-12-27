@@ -1,12 +1,12 @@
 [project]
 name = "drthimble"
 # Only because uv wants a version in [project]. Dr.Thimble has none: each zip has a build
-# number, Spine and Thalamus have their releases (see docs/versions.md).
+# number, its parts have their releases (see docs/versions.md).
 version = "0"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 readme = "README.md"
-description = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine: installs Spine and Thalamus"
+description = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine: installs Spine, Thalamus and Colliculus"
 requires-python = ">=3.14"
 authors = [{ name = "Dr. Thimo-Christian Göllnitz" }]
 keywords = ["installer", "memory", "ai-chats", "mcp"]

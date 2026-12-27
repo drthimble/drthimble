@@ -90,13 +90,26 @@ def test_ps1_never_redirects_native_stderr():
 
 def test_ps1_quits_the_gui_program_with_start_process():
     # spine-app.exe is a GUI program: & would neither wait for it nor set $LASTEXITCODE.
-    # thalamus.exe is a console program, quit the same way with its window hidden.
+    # The companion apps are console programs, quit the same way with their window hidden.
     quit_lines = [line for line in _code_lines() if "'--quit'" in line]
     assert len(quit_lines) == 2, quit_lines
     for line in quit_lines:
         assert "Start-Process" in line and "-Wait" in line and "-PassThru" in line, line
-    [thalamus] = [line for line in quit_lines if "'app','--quit'" in line]
-    assert "-WindowStyle Hidden" in thalamus, thalamus
+    [companion] = [line for line in quit_lines if "'app','--quit'" in line]
+    assert "-WindowStyle Hidden" in companion, companion
+
+
+def test_ps1_quits_every_companion_before_it_changes_anything():
+    quits = ["Stop-Companion 'Thalamus' 'thalamus' $bin", "Stop-Companion 'Colliculus' 'colli' $bin"]
+    for function, change in (("Install-DrThimble", "'tool', 'install'"),
+                             ("Uninstall-DrThimble", "'tool', 'uninstall'")):
+        body = _function_body(function)
+        at = [body.index(line) for line in ("Stop-RunningApp ", *quits, change)]
+        assert at == sorted(at), function
+    # One that is not installed, or does not stop, holds nothing up.
+    body = _function_body("Stop-Companion")
+    assert "Join-Path $Bin ($Command + '.exe')" in body and "Test-Path -LiteralPath $program" in body
+    assert "Die" not in body and body.count("going on") == 2
 
 
 def test_ps1_enables_tls12_in_the_process_that_fetches_uv():
@@ -114,15 +127,15 @@ def test_ps1_installs_with_a_python_of_uvs_own_matching_the_project():
     # none at all, where a range would let uv fetch a newer Python than the suite is tested on.
     # So one exact minor version, the floor of requires-python (build_zip.py checks that).
     code = "\n".join(_code_lines())
-    # Spine and Thalamus get the same one.
-    spine, thalamus = re.findall(r"'--python', '([^']*)'", code)
-    assert thalamus == spine
+    # Every part gets the same one.
+    pins = re.findall(r"'--python', '([^']*)'", code)
+    assert len(pins) == 3 and len(set(pins)) == 1
     # Set around the installs only, and restored, so that the app started after them does not
     # inherit it.
     set_at = code.index("$env:UV_PYTHON_PREFERENCE = 'only-managed'")
     installs_at = [m.start() for m in re.finditer("'--python'", code)]
     restore_at = code.index("$env:UV_PYTHON_PREFERENCE = $savedPreference")
-    assert set_at < installs_at[0] < installs_at[1] < restore_at
+    assert set_at < min(installs_at) and max(installs_at) < restore_at
     assert restore_at < code.index("Start-Process -FilePath $app ")
     assert code.count("$env:UV_PYTHON_PREFERENCE = 'only-managed'") == 1
 
@@ -144,26 +157,30 @@ def test_ps1_failed_install_points_to_quit_and_uninstall():
     # the environment half removed. The message says the failure first, then what to do.
     code = "\n".join(_code_lines())
     installs = [line for line in _code_lines() if "@('tool', 'install'" in line]
-    assert len(installs) == 2, installs
+    assert len(installs) == 3, installs
     [spine] = [line for line in installs if line.rstrip().endswith(" $installHint")]
-    [thalamus] = [line for line in installs if line.rstrip().endswith(" $thalamusHint")]
     assert "$wheel.FullName + '[app]'" in spine, spine
-    assert "$thalamusWheel.FullName)" in thalamus, thalamus
     # Each with the versions its part locked (the constraints build_zip.py puts into the zip).
     assert "'-c', $constraints, ($wheel.FullName + '[app]')" in spine, spine
-    assert "'-c', $thalamusConstraints, $thalamusWheel.FullName)" in thalamus, thalamus
-    # Thalamus's hint names Thalamus, not Spine.
-    thalamus_hint = re.search(r'^\s*\$thalamusHint = "(.*)"$', code, re.MULTILINE).group(1)
-    assert "Thalamus may still be running" in thalamus_hint
-    assert ('remove its installation with `"$uv`" tool uninstall drthimble-thalamus and run this script '
-            'again') in thalamus_hint
-    assert "uninstall drthimble-spine" not in thalamus_hint and "run of Spine" not in thalamus_hint
-    # Both ways to quit it: on its own page, or with Stop on Spine's overview. The uninstall says
-    # the same.
-    quit_it = "quit it on its page or with Stop (Stoppen) on the overview of Spine"
-    assert quit_it in thalamus_hint
-    [uninstall] = [line for line in _code_lines() if "@('tool', 'uninstall', 'drthimble-thalamus')" in line]
-    assert quit_it in uninstall, uninstall
+    for title in ("Thalamus", "Colliculus"):
+        part = title.lower()
+        [install] = [line for line in installs if line.rstrip().endswith(f" ${part}Hint")]
+        assert f"'-c', ${part}Constraints, ${part}Wheel.FullName)" in install, install
+        # The hint names this app, not Spine.
+        companion_hint = re.search(rf'^\s*\${part}Hint = "(.*)"$', code, re.MULTILINE).group(1)
+        assert f"{title} may still be running" in companion_hint
+        assert (f'remove its installation with `"$uv`" tool uninstall drthimble-{part} and run this '
+                'script again') in companion_hint
+        assert "uninstall drthimble-spine" not in companion_hint
+        assert "run of Spine" not in companion_hint
+        # Both ways to quit it: on its own page, or with Stop on Spine's overview. The uninstall
+        # says the same.
+        quit_it = "quit it on its page or with Stop (Stoppen) on the overview of Spine"
+        assert quit_it in companion_hint
+        [uninstall] = [line for line in _code_lines()
+                       if f"@('tool', 'uninstall', 'drthimble-{part}')" in line]
+        assert quit_it in uninstall, uninstall
+        assert f"'If Windows reported a file in use, {title} may still be running" in uninstall
     hint = re.search(r'^\s*\$installHint = "(.*)"$', code, re.MULTILINE).group(1)
     assert ("quit Spine first with Quit -> Cancel the run and quit "
             "(Beenden -> Lauf abbrechen und beenden)") in hint
@@ -172,11 +189,6 @@ def test_ps1_failed_install_points_to_quit_and_uninstall():
     # The same for the uninstall, which a file in use stops as well.
     [uninstall] = [line for line in _code_lines() if "@('tool', 'uninstall', 'drthimble-spine')" in line]
     assert "'If Windows reported a file in use, a run of Spine may still be going on" in uninstall
-    [thalamus] = [line for line in _code_lines()
-                  if "@('tool', 'uninstall', 'drthimble-thalamus')" in line]
-    assert "'If Windows reported a file in use, Thalamus may still be running" in thalamus
-    assert code.index("Stop-Thalamus $bin\n        $tools = ") < code.index(
-        "@('tool', 'uninstall', 'drthimble-thalamus')")
     helper = code[code.index("function Invoke-Native"):code.index("function Find-Wheel")]
     assert "[string]$Hint" in helper
     told, hinted = helper.index('WriteLine("install.ps1: $reason")'), helper.index("Die $Hint")
@@ -237,15 +249,17 @@ def test_ps1_checks_the_icon_before_anything_changes():
     install = _function_body("Install-DrThimble")
     assert install.index("$icon = Find-Icon") < install.index("Stop-RunningApp ")
     # Next to the wheel checks.
-    assert install.index("Find-ThalamusWheel") < install.index("$icon = Find-Icon")
+    for find in ("Find-ThalamusWheel", "Find-ColliculusWheel"):
+        assert install.index(find) < install.index("$icon = Find-Icon")
 
 
 def test_ps1_checks_the_constraints_before_anything_changes():
     install = _function_body("Install-DrThimble")
     assert (install.index("Find-ThalamusWheel")
             < install.index("$constraints = Get-Constraints 'spine'"))
-    assert (install.index("$thalamusConstraints = Get-Constraints 'thalamus'")
-            < install.index("Stop-RunningApp "))
+    for part in ("thalamus", "colliculus"):
+        assert (install.index(f"${part}Constraints = Get-Constraints '{part}'")
+                < install.index("Stop-RunningApp "))
     body = _function_body("Get-Constraints")
     assert "Join-Path $PSScriptRoot ($Project + '-constraints.txt')" in body
     assert "Test-Path -LiteralPath $constraints -PathType Leaf" in body
@@ -275,7 +289,7 @@ def test_ps1_greets_with_the_full_name():
         assert first == "Write-Greeting", (name, first)
     # The usage text names Dr.Thimble and its build first.
     usage = _function_body("Show-Usage")
-    assert '"Dr.Thimble build $($drthimbleBuild): installs Spine and Thalamus."' in usage
+    assert '"Dr.Thimble build $($drthimbleBuild): installs Spine, Thalamus and Colliculus."' in usage
 
 
 def test_ps1_wheel_version_is_the_release_only():
@@ -287,7 +301,7 @@ def test_ps1_wheel_version_is_the_release_only():
 
 
 def test_cmd_names_drthimble():
-    assert "Installs, updates or uninstalls Dr.Thimble (Spine and Thalamus)" in CMD.read_text(
+    assert "Installs, updates or uninstalls Dr.Thimble (Spine, Thalamus and Colliculus)" in CMD.read_text(
         encoding="ascii")
 
 
