@@ -1,6 +1,6 @@
 # Korrekturen: Widersprüche im Wiki auflösen
 
-Stand: 27.12.2026, Entwurf, noch nicht freigegeben. Betrifft Spine und Colliculus.
+Stand: 28.12.2026, freigegeben und gebaut auf `feature/korrekturen` in Spine und Colliculus. Betrifft Spine und Colliculus.
 
 ## Worum es geht
 
@@ -41,8 +41,9 @@ Hand genügt auch einfacher Text ohne Abschnitte.
 
 **Einen Widerspruch nur weglegen** (ohne zu sagen, was gilt) macht der Code, ohne Sprachmodell: Statt
 „Entscheidungen“ steht der Abschnitt **Nicht weiter verfolgt** mit dem Betreff, und der Kopf nennt in
-`conflict` die Quellen des Eintrags. Spine nimmt den passenden Eintrag (gleiche Quellen, sonst mindestens zwei
-gemeinsame) aus den Seitendaten und schreibt die Seite neu, ohne Aufruf. Nach jedem späteren Schreiben durch
+`conflict` die Quellen des Eintrags. Spine nimmt den passenden Eintrag aus den Seitendaten und schreibt die Seite neu, ohne Aufruf: höchstens einen
+je Korrektur, erkannt an seinen Quellen und dazu am Betreff oder an mehr als der Hälfte seiner Wörter. Im
+Zweifel bleibt er stehen; noch einmal gefragt zu werden ist besser, als einen anderen still zu verlieren. Nach jedem späteren Schreiben durch
 das Modell läuft dieselbe Prüfung, so kommt er nicht zurück. Hat der Eintrag eine Quelle, die neuer ist als
 die Korrektur, bleibt er: Das Thema ist wieder offen. Eine solche Datei geht nie an das Modell; Stand,
 Entscheidungen und Verlauf bleiben, wie sie sind.
@@ -83,10 +84,10 @@ Agenten fänden auch überholte Korrekturen als gesicherte Fakten.
   Port nötig, wie bei `colli app --url`.
 - **Wann:** zu Beginn jedes Laufs, der Themenseiten schreibt, wenn `[app] colliculus` an ist. Fehlt
   Colliculus oder antwortet es nicht, läuft Spine weiter und nennt es im Bericht.
-- **Einmal:** Der Dateiname enthält die Kennung (`2026-12-27-colliculus-7f3k.md`). Gibt es ihn schon,
-  passiert nichts; von Hand geänderte Dateien bleiben unberührt.
+- **Einmal:** Kennung und Zeitpunkt sagen, ob Spine eine Antwort schon hat (`2026-12-27-colliculus-7f3k.md`).
+  Eine spätere Antwort oder Löschung derselben Frage wird eine weitere Datei; vorhandene bleiben unberührt.
 - **Gemerkt bis angekommen:** Colliculus hält jede Meldung, bis der Eintrag von der Themenseite
-  verschwunden ist, dann vergisst es sie. Von einer gelöschten Frage bleiben so lange Betreff, Thema und Quellen.
+  24 Stunden lang verschwunden ist, dann vergisst es sie (während Spine eine Seite neu schreibt, fehlt er kurz). Von einer gelöschten Frage bleiben so lange Betreff, Thema und Quellen.
   Neue Tabelle, keine Änderung an vorhandenen.
 - **Geteilte Wikis:** Antworten gelten als Aussage ihres Autors. Löschungen übernimmt Spine nur, wenn der
   Autor dieser Instanz der Maintainer ist, sonst verschwände der Widerspruch für alle.
