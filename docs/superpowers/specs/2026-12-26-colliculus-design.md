@@ -200,7 +200,7 @@ Anleitung für den Agenten:
 
 1. **Erst nachsehen, dann fragen.** Zu jeder Frage, die er stellen will, sucht der Agent einmal in Wikis oder
    Hindsight. Liegt die Antwort draußen („Gibt es inzwischen etwas Besseres?“), schlägt er eine Websuche vor
-   und sucht erst, wenn der Nutzer ja sagt.
+   und nennt die Suchworte. Er sucht erst, wenn der Nutzer ja sagt, und das Ja gilt nur für diese Suche.
 2. **Mit dem Fund fragen.** Er stellt die Frage zusammen mit dem, was er gefunden hat, in ein, zwei Sätzen mit
    Datum, und macht einen Vorschlag: „Im Oktober hast du dich für X entschieden. Gilt das noch?“ Sieht sie
    erledigt aus, schlägt er vor, sie so abzuschließen. Findet er nichts, sagt er das und fragt einfach.
