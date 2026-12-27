@@ -36,19 +36,26 @@ Korrektur · 2026-12-27
 - Es wird nicht mehr geheizt. „Bleibt auf 15 Grad“ (2.3.2026) ist überholt.
 ```
 
-Wird ein Widerspruch nur weggelegt, steht statt „Entscheidungen“ der Abschnitt **Nicht weiter verfolgt** mit
-dem Betreff. Die Überschriften kommen wie bei den Chats aus dem Sprachpaket des Wikis. Spine legt die Dateien
-so an; von Hand genügt auch einfacher Text ohne Abschnitte.
+Die Überschriften kommen wie bei den Chats aus dem Sprachpaket des Wikis. Spine legt die Dateien so an; von
+Hand genügt auch einfacher Text ohne Abschnitte.
+
+**Einen Widerspruch nur weglegen** (ohne zu sagen, was gilt) macht der Code, ohne Sprachmodell: Statt
+„Entscheidungen“ steht der Abschnitt **Nicht weiter verfolgt** mit dem Betreff, und der Kopf nennt in
+`conflict` die Quellen des Eintrags. Spine nimmt den passenden Eintrag (gleiche Quellen, sonst mindestens zwei
+gemeinsame) aus den Seitendaten und schreibt die Seite neu, ohne Aufruf. Nach jedem späteren Schreiben durch
+das Modell läuft dieselbe Prüfung, so kommt er nicht zurück. Hat der Eintrag eine Quelle, die neuer ist als
+die Korrektur, bleibt er: Das Thema ist wieder offen. Eine solche Datei geht nie an das Modell; Stand,
+Entscheidungen und Verlauf bleiben, wie sie sind.
 
 - **Pflicht sind `author`, `topics` und der Text.** Ohne `chat_date` gilt das Datum am Anfang des Dateinamens.
   Eine Datei ohne Datum oder Autor oder mit unbekanntem Thema steht in `_meta/review.md`; ohne Autor wird
   sie trotzdem benutzt.
-- **Der Autor ist für Menschen da**: Er sagt, wer etwas geklärt hat. Das Modell bekommt ihn nicht, für die
-  Regel zählt nur das Datum.
+- **Der Autor ist für Menschen da**: Er sagt, wer etwas geklärt hat. Für die Regel zählt nur das Datum.
+  Dem Modell sagt die Anleitung nichts über ihn; er steht nur wie bei jedem Chat in der Kopfzeile.
 - **Eine Korrektur zählt nach Datum, nicht nach Rang.** Sie schlägt, was älter ist; ein neuerer Chat löst
   sie ab. So veraltet sie von selbst. Gegen die Seite eines Menschen bleibt der Widerspruch sichtbar.
-- **Für Spine ist sie eine Quelle wie ein Chat**, mit eigener Art (`correction`). Sie läuft damit durch
-  den vorhandenen Weg: einarbeiten, wenn sie neu ist; Seite neu aufbauen, wenn sie geändert oder gelöscht
+- **Das Modell bekommt sie als gewöhnlichen Chat**, ohne neue Regel in der Seitenanleitung (Probe unten). Sie
+  läuft damit durch den vorhandenen Weg: einarbeiten, wenn sie neu ist; Seite neu aufbauen, wenn sie geändert oder gelöscht
   wird; zeitlich einsortiert zwischen den Chats.
 - **Wird ein Thema geteilt**, zieht die Korrektur mit um wie ein Chat (Spine ändert dann ihr `topics`).
 - **Sie zählt nicht als Chat:** nicht für die Entscheidung, ob ein Thema eine Seite bekommt, nicht in
@@ -60,8 +67,7 @@ Seiten. Sonst gälte jede Datei als geprüfte Seite eines Menschen: Sie stünde 
 Agenten fänden auch überholte Korrekturen als gesicherte Fakten.
 
 **Zu ändern:** `topics.py`/`state.py` (einlesen), `pagefile.py` (Quellenangabe, bisher nur
-`<Jahr>/<Name>` oder `@Seite`), `plan.py` und `pages.py` (einplanen, teilen), `synth.py` und
-`prompts/page.md` (die Art und ihre Regel), `report.py`, `SCHEMA.md`, Doku.
+`<Jahr>/<Name>` oder `@Seite`), `plan.py` und `pages.py` (einplanen, teilen), `report.py`, `SCHEMA.md`, Doku.
 
 ## Teil 2: Spine holt Antworten bei Colliculus ab
 
@@ -73,14 +79,14 @@ Agenten fänden auch überholte Korrekturen als gesicherte Fakten.
 | (Modell sortiert aus) | nichts | nichts |
 
 - **Abruf:** `colli corrections` schreibt JSON auf die Standardausgabe: Kennung, Wiki (Name der Senke),
-  Thema, Betreff, Datum, Text oder `null`. Nur lesend, auch während die App läuft. Kein Token und kein
+  Thema, Betreff, Quellen des Eintrags, Datum, Text oder `null`. Nur lesend, auch während die App läuft. Kein Token und kein
   Port nötig, wie bei `colli app --url`.
 - **Wann:** zu Beginn jedes Laufs, der Themenseiten schreibt, wenn `[app] colliculus` an ist. Fehlt
   Colliculus oder antwortet es nicht, läuft Spine weiter und nennt es im Bericht.
 - **Einmal:** Der Dateiname enthält die Kennung (`2026-12-27-colliculus-7f3k.md`). Gibt es ihn schon,
   passiert nichts; von Hand geänderte Dateien bleiben unberührt.
 - **Gemerkt bis angekommen:** Colliculus hält jede Meldung, bis der Eintrag von der Themenseite
-  verschwunden ist, dann vergisst es sie. Von einer gelöschten Frage bleiben so lange Betreff und Thema.
+  verschwunden ist, dann vergisst es sie. Von einer gelöschten Frage bleiben so lange Betreff, Thema und Quellen.
   Neue Tabelle, keine Änderung an vorhandenen.
 - **Geteilte Wikis:** Antworten gelten als Aussage ihres Autors. Löschungen übernimmt Spine nur, wenn der
   Autor dieser Instanz der Maintainer ist, sonst verschwände der Widerspruch für alle.
@@ -98,14 +104,30 @@ am Knopf. Bei Fragen aus Chats ändert sich nichts.
 
 ## Offen, vor dem Bauen zu klären
 
-- Hält sich das Modell daran? Probe mit Kopien: Korrektur löst auf; neuerer Chat löst Korrektur ab; reine
-  Löschung nimmt nur den Widerspruch weg; nach völligem Neuaufbau bleibt es dabei.
 - Eine ältere Spine-Fassung an demselben Wiki überspringt den Ordner und baut Seiten ohne Korrekturen
   auf. Alle Instanzen brauchen die neue Fassung.
 
+## Die Probe (27.12.2026)
+
+Mit dem Modell des Nutzers, an Kopien, je vier Läufe; „eigene Art“ heißt: als `correction` gekennzeichnet, mit
+eigenen Regeln in der Anleitung.
+
+| Fall | als Chat | eigene Art |
+|---|---|---|
+| Korrektur löst den Widerspruch auf | 4 von 4 | 4 von 4 |
+| ein neuerer Chat löst die Korrektur ab | 4 von 4 | 4 von 4 |
+| beides nach völligem Neuaufbau | 8 von 8 | 8 von 8 |
+| zwei echte Seiten | 8 von 8 | 4 von 4 (nur eine) |
+| Seite eines Menschen behält Recht, Widerspruch sichtbar | 5 von 8 | 3 von 8 |
+
+- Als Chat ist es also einfacher und nicht schlechter.
+- Dass ein neuerer Chat die Seite eines Menschen manchmal überstimmt, gibt es auch ohne Korrekturen (heute 1
+  von 8 Läufen). Das ist ein eigenes Thema und nicht Teil dieses Entwurfs.
+- **Weglegen durch das Modell war unzuverlässig:** je nach Wortlaut 3 von 3 oder 0 von 4. Deshalb macht es der
+  Code.
+
 ## Reihenfolge
 
-1. **Probe** der Regel mit dem echten Modell.
-2. **Teil 1**, dann von Hand mit einem echten Widerspruch ausprobieren.
-3. **Teil 2.** Bereits gegebene Antworten auf Widersprüche, deren Eintrag noch steht, werden beim ersten
+1. **Teil 1**, dann von Hand mit einem echten Widerspruch ausprobieren.
+2. **Teil 2.** Bereits gegebene Antworten auf Widersprüche, deren Eintrag noch steht, werden beim ersten
    Abruf mit abgeholt.
