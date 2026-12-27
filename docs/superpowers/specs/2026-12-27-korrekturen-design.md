@@ -131,3 +131,23 @@ eigenen Regeln in der Anleitung.
 1. **Teil 1**, dann von Hand mit einem echten Widerspruch ausprobieren.
 2. **Teil 2.** Bereits gegebene Antworten auf Widersprüche, deren Eintrag noch steht, werden beim ersten
    Abruf mit abgeholt.
+
+## Das Format zwischen beiden
+
+`colli corrections [--config PATH]` schreibt genau ein JSON-Objekt (UTF-8) auf die Standardausgabe, Exit 0:
+
+```json
+{"version": 1, "corrections": [
+  {"id": "q-7f3k", "wiki": "spine_wiki_full", "topic": "home/workshop", "subject": "Werkstatt heizen",
+   "sources": ["2026/claude-chat-1a2b3c4d", "@home/shed.md"], "date": "2026-12-27T22:36:18+01:00",
+   "text": "Es wird nicht mehr geheizt."}
+]}
+```
+
+- `text` ist `null` für eine gelöschte oder nie wieder zu fragende Frage. `wiki` ist der Name der Senke,
+  `sources` sind Spines Quellenangaben des Eintrags. Nichts zu melden: leere Liste. Fehler: Exit 2, Grund auf
+  der Fehlerausgabe. Unbekannte Schlüssel übergeht der Leser; bei einer höheren `version` holt er nichts ab.
+- Quellenangabe einer Korrektur in Seitendaten und Markern: `corrections/<Name>` für
+  `_corrections/<Name>.md`, Name aus `[A-Za-z0-9][A-Za-z0-9_.-]*`.
+- Kopf einer weggelegten: `dismissed: true`, dazu `conflict: [<Quellen>]`; von Hand genügt `dismissed: true`
+  und der Betreff als `title`.
