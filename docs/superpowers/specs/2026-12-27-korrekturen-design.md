@@ -16,19 +16,31 @@ Andere Fragen als Widersprüche holt Spine nicht ab, deren Gespräche kommen als
 
 ## Teil 1: der Ordner `_corrections/` (Spine)
 
-Eine Datei je Korrektur, Name frei:
+Eine Datei je Korrektur, Name frei, aufgebaut wie eine Chat-Datei, nur kürzer:
 
 ```
 _corrections/2026-12-27-werkstatt.md
 ---
 author: "sam"
-date: "2026-12-27"
+title: "Werkstatt heizen"
+chat_date: "2026-12-27"
 topics: ["home/workshop"]
 ---
-Es wird nicht mehr geheizt. „Bleibt auf 15 Grad“ (2.3.2026) ist überholt.
+
+# Werkstatt heizen
+
+Korrektur · 2026-12-27
+
+## Entscheidungen
+
+- Es wird nicht mehr geheizt. „Bleibt auf 15 Grad“ (2.3.2026) ist überholt.
 ```
 
-- **Pflicht sind `author`, `topics` und der Text.** Ohne `date` gilt das Datum am Anfang des Dateinamens.
+Wird ein Widerspruch nur weggelegt, steht statt „Entscheidungen“ der Abschnitt **Nicht weiter verfolgt** mit
+dem Betreff. Die Überschriften kommen wie bei den Chats aus dem Sprachpaket des Wikis. Spine legt die Dateien
+so an; von Hand genügt auch einfacher Text ohne Abschnitte.
+
+- **Pflicht sind `author`, `topics` und der Text.** Ohne `chat_date` gilt das Datum am Anfang des Dateinamens.
   Eine Datei ohne Datum oder Autor oder mit unbekanntem Thema steht in `_meta/review.md`; ohne Autor wird
   sie trotzdem benutzt.
 - **Der Autor ist für Menschen da**: Er sagt, wer etwas geklärt hat. Das Modell bekommt ihn nicht, für die
@@ -56,7 +68,7 @@ Agenten fänden auch überholte Korrekturen als gesicherte Fakten.
 | Der Nutzer | Colliculus meldet | Spine legt an |
 |---|---|---|
 | beantwortet | das Ergebnis | Korrektur mit dem Ergebnis |
-| löscht, „Nicht noch mal“ | erledigt, ohne Text | Korrektur „Wird nicht weiter verfolgt: <Betreff>“ |
+| löscht, „Nicht noch mal“ | erledigt, ohne Text | Korrektur mit „Nicht weiter verfolgt“ und dem Betreff |
 | später | nichts | nichts |
 | (Modell sortiert aus) | nichts | nichts |
 
