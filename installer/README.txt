@@ -2,11 +2,11 @@ Dr.Thimble build {build}: Dr. Thaddeus C. Thimble's Marvellous Remembering Engin
 
 This folder installs Spine {spine_version}, the local app (drthimble_spine-*.whl),
 Thalamus {thalamus_version} (drthimble_thalamus-*.whl) and
-Colliculus {colliculus_version} (drthimble_colliculus-*.whl) on your computer, with the scripts that install
-them. spine-constraints.txt, thalamus-constraints.txt and
-colliculus-constraints.txt hold the versions of the packages each was tested
-with; the scripts install exactly those. Extract the zip first; the scripts
-need these files next to them. The numbers after Spine, Thalamus and
+Colliculus {colliculus_version} (drthimble_colliculus-*.whl) on your computer,
+with the scripts that install them. spine-constraints.txt,
+thalamus-constraints.txt and colliculus-constraints.txt hold the versions of the
+packages each was tested with; the scripts install exactly those. Extract the
+zip first; the scripts need these files next to them. The numbers after Spine, Thalamus and
 Colliculus are their releases; the build {build} is the time this zip was made
 (year, month a-l, day, hour a-x for 0-23, minute) and is also part of the
 wheels' names.
@@ -55,7 +55,9 @@ Linux: in a terminal, in this folder, run sh install.sh. There is no
 shortcut: start Spine with spine-app.
 
 Update: extract the new zip and run the same script again. It updates Spine,
-Thalamus and Colliculus; your data stay.
+Thalamus and Colliculus; your data stay. It quits all three and starts Spine;
+Thalamus and Colliculus start again with Spine when they are switched on there,
+one you started by hand you start again yourself.
 
 Uninstall, in this folder: on macOS and Linux run sh install.sh --uninstall
 in a terminal, on Windows install.cmd -Uninstall in a Command Prompt. It

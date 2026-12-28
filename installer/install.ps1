@@ -9,10 +9,11 @@
 # page, so any other character would be garbled or break the parse.
 #
 # Arguments: no [CmdletBinding()] on purpose. In a script without it, PowerShell binds -Icon,
-# -Uninstall and -Help (also by an unambiguous prefix, e.g. -Un) and puts every other argument into $args,
-# an unknown -Name as well as a positional one; the check below turns them into exit code 2 with
-# a message. With [CmdletBinding()] PowerShell would reject them itself, with its own message
-# and exit code 1.
+# -Uninstall and -Help (also by an unambiguous prefix, e.g. -Un), gives the first positional
+# argument to -Icon (install.cmd night is install.cmd -Icon night) and puts every other one into
+# $args, an unknown -Name as well. The checks below turn a wrong word for -Icon and anything in
+# $args into exit code 2 with a message. With [CmdletBinding()] PowerShell would reject the latter
+# itself, with its own message and exit code 1.
 param([string]$Icon, [switch]$Uninstall, [switch]$Help)
 
 $ErrorActionPreference = 'Stop'
@@ -341,9 +342,10 @@ function Stop-RunningApp([string]$App, [string]$Bin, [string]$Uv) {
 # Stops the running companion app $Title (Thalamus or Colliculus) with its command $Command before
 # its files are swapped (Windows would refuse to replace them while it runs); an install from before
 # it came along has none. The program is a console program: Start-Process waits for it and hands
-# back the exit code, with its window hidden instead of a console flashing up. Unlike Spine, one
-# that does not stop holds nothing up: should it still hold its files, the install below fails with
-# uv's message and the hint.
+# back the exit code, with its window hidden instead of a console flashing up; its own message is
+# hidden with it, so the one here says how to see it. Unlike Spine, one that does not stop holds
+# nothing up: should it still hold its files, the install below fails with uv's message and the
+# hint.
 function Stop-Companion([string]$Title, [string]$Command, [string]$Bin) {
     $program = Join-Path $Bin ($Command + '.exe')
     if (-not (Test-Path -LiteralPath $program -PathType Leaf)) {
@@ -356,7 +358,7 @@ function Stop-Companion([string]$Title, [string]$Command, [string]$Bin) {
         return
     }
     if ($process.ExitCode -ne 0) {
-        Say "$Title did not stop ($Command app --quit: rc $($process.ExitCode)); going on"
+        Say "$Title did not stop ($Command app --quit: rc $($process.ExitCode); run it in a terminal to see why, or quit $Title on its page); going on"
     }
 }
 

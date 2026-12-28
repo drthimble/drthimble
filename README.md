@@ -23,7 +23,8 @@ that builds the zip users install from.
 
 - **Users:** download the zip of the
   [latest release](https://github.com/drthimble/drthimble/releases/latest), extract it, run
-  `sh install.sh` (macOS, Linux) or double-click `install.cmd` (Windows), then start **Dr.Thimble**. See [Install](#install).
+  `sh install.sh` (macOS, Linux) or double-click `install.cmd` (Windows), then start **Dr.Thimble**.
+  See [Install](#install).
 - **All models on one Mac:** [the setup, step by step](docs/example-mac.md), on a Mac mini M4 Pro
   with 64 GB: LLM, embedding server, reranker and Hindsight, with the times they take.
 - **Maintainers:** `python3 build_zip.py --spine PATH --thalamus PATH --colliculus PATH`
@@ -90,15 +91,15 @@ Then, in the extracted folder:
 - **Windows:** double-click `install.cmd`. If SmartScreen says it protected your PC, click
   *More info*, then *Run anyway*; if a company policy refuses scripts, ask your IT.
 
-The script first names itself (the full name and the zip's build). It checks for git,
-fetches [uv](https://docs.astral.sh/uv/) when it is missing (one that is there must be 0.13.0 or
-newer; with an older one the script stops, before anything has changed, and says how to update it:
-`uv self update`, or the package manager it came from), quits a running Spine
-(`spine-app --quit`), Thalamus (`thalamus app --quit`) and Colliculus (`colli app --quit`),
-installs each wheel into an environment of its own with a Python 3.14 that uv fetches and manages itself (it never uses a
-Python the machine has installed) and exactly the package versions in its constraints file
-(every install of one zip gets the same packages), makes the shortcut **Dr.Thimble** and starts
-Spine. From then on, start Dr.Thimble with that shortcut; it opens Spine.
+The script first names itself (the full name and the zip's build). It checks for git, fetches
+[uv](https://docs.astral.sh/uv/) when it is missing (one that is there must be 0.13.0 or newer; with
+an older one the script stops, before anything has changed, and says how to update it:
+`uv self update`, or the package manager it came from), quits a running Spine (`spine-app --quit`),
+Thalamus (`thalamus app --quit`) and Colliculus (`colli app --quit`), installs each wheel into an
+environment of its own with a Python 3.14 that uv fetches and manages itself (it never uses a Python
+the machine has installed) and exactly the package versions in its constraints file (every install
+of one zip gets the same packages), makes the shortcut **Dr.Thimble** and starts Spine. From then
+on, start Dr.Thimble with that shortcut; it opens Spine.
 
 - **macOS:** the shortcut is `~/Applications/DrThimble.app` (shown as Dr.Thimble; also in
   Launchpad and Spotlight).
@@ -113,27 +114,27 @@ back. An app icon does not change with the system's mode, so it is one or the ot
 without the option keeps the icon chosen last (macOS reads it from the bundle's `Info.plist`,
 Windows from the icon folder), and the script's last lines name the icon and how to switch.
 
-Thalamus gets no shortcut and does not start: it runs when the switch **Start Thalamus with
-Spine** is on (Spine's settings page **Data & instance**), or by hand with
-`thalamus app --include <spine.toml>` (the path of `spine.toml` is on the card **Instance** of
-that page); after that (or once the switch has been on), `thalamus app` is enough. The same holds
-for Colliculus: the switch **Start Colliculus with Spine**, or `colli app --include <spine.toml>`.
-A Thalamus or Colliculus that does not quit does not stop the script; it says so and goes on. A
-Spine that does not quit stops it, before anything has changed. The commands `spine`, `spine-app`,
-`thalamus` and `colli` land
-in uv's folder for tools; when that folder is not on your `PATH`, the script says how to add it.
+Thalamus gets no shortcut and does not start: it runs when the switch **Start Thalamus with Spine**
+is on (Spine's settings page **Data & instance**), or by hand with
+`thalamus app --include <spine.toml>` (the path of `spine.toml` is on the card **Instance** of that
+page); after that (or once the switch has been on), `thalamus app` is enough. The same holds for
+Colliculus: the switch **Start Colliculus with Spine**, or `colli app --include <spine.toml>`. A
+Thalamus or Colliculus that does not quit does not stop the script; it says so and goes on. A Spine
+that does not quit stops it, before anything has changed. The commands `spine`, `spine-app`,
+`thalamus` and `colli` land in uv's folder for tools; when that folder is not on your `PATH`, the
+script says how to add it.
 
-- **Update:** extract the new zip and run its script the same way. It quits Spine (a run that
-  is going on ends with it), Thalamus and Colliculus, installs the new wheels over the old ones,
-  makes the shortcut again and starts Spine. The instance folders are not touched. If it keeps failing,
-  `uv tool uninstall drthimble-spine` (or `drthimble-thalamus` or `drthimble-colliculus`, when the
-  failing wheel is theirs) and run the script again.
-- **Uninstall:** `sh install.sh --uninstall` (macOS, Linux) or `install.cmd -Uninstall` in a
-  Command Prompt (Windows), in the extracted folder. It quits Spine, Thalamus and Colliculus and removes
-  their environments and the shortcut (on Windows also the folder `%LOCALAPPDATA%\drthimble` with the
-  shortcut's icon). uv, its Python and the instance folders with your data (next to
-  each other: `spine`, `thalamus` and `colliculus`) stay; delete them yourself when you no
-  longer need them.
+- **Update:** extract the new zip and run its script the same way. It quits Spine (a run that is
+  going on ends with it), Thalamus and Colliculus, installs the new wheels over the old ones, makes
+  the shortcut again and starts Spine. The instance folders are not touched. A Thalamus or
+  Colliculus you started by hand is not started again: only its switch in Spine starts it. If it
+  keeps failing, `uv tool uninstall drthimble-spine` (or `drthimble-thalamus` or
+  `drthimble-colliculus`, when the failing wheel is theirs) and run the script again.
+- **Uninstall:** `sh install.sh --uninstall` (macOS, Linux) or `install.cmd -Uninstall` in a Command
+  Prompt (Windows), in the extracted folder. It quits Spine, Thalamus and Colliculus and removes
+  their environments and the shortcut (on Windows also the folder `%LOCALAPPDATA%\drthimble` with
+  the shortcut's icon). uv, its Python and the instance folders with your data (next to each other:
+  `spine`, `thalamus` and `colliculus`) stay; delete them yourself when you no longer need them.
 - **Network:** the scripts need astral.sh (for uv), GitHub (uv's Python, on the first install)
   and PyPI (the packages); uv uses the proxy in `HTTPS_PROXY`. An offline zip does not exist yet.
 

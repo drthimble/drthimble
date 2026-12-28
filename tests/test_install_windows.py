@@ -66,7 +66,8 @@ def test_ps1_declares_the_uninstall_switch_and_strict_errors():
 
 def test_ps1_rejects_extra_arguments_itself():
     # Without [CmdletBinding()] every argument the param block does not bind lands in $args,
-    # also an unknown -Name; with it PowerShell would reject them itself, with exit code 1.
+    # also an unknown -Name; with it PowerShell would reject them itself, with exit code 1. The
+    # first positional argument is bound to -Icon, whose own check refuses a wrong word.
     code = "\n".join(_code_lines())
     assert "CmdletBinding" not in code
     assert re.search(r"\$args\.Count -gt 0", code)
@@ -111,6 +112,9 @@ def test_ps1_quits_every_companion_before_it_changes_anything():
     body = _function_body("Stop-Companion")
     assert "Join-Path $Bin ($Command + '.exe')" in body and "Test-Path -LiteralPath $program" in body
     assert "Die" not in body and body.count("going on") == 2
+    # Its window is hidden and its own message with it, so ours says how to see it.
+    assert ("did not stop ($Command app --quit: rc $($process.ExitCode); run it in a terminal to see "
+            "why, or quit $Title on its page); going on") in body
 
 
 def test_ps1_checks_the_uv_version_before_anything_changes():
