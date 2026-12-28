@@ -33,6 +33,7 @@ import tarfile
 import tempfile
 import time
 import zipfile
+from collections.abc import Callable
 from datetime import datetime
 from email.parser import HeaderParser
 from pathlib import Path
@@ -281,10 +282,7 @@ def connection_keys(project: Path, name: str, venv: Path) -> dict[str, list[str]
     _sync(project, venv)
     out = _ask(project, folder, venv,
                probe + "answer = {block: sorted(found) for block, found in keys.items()}\n")
-    try:
-        return json.loads(out)
-    except ValueError:
-        raise ValueError(f"printed no keys but {out[:200]!r}") from None
+    return _answer(out, "printed no keys", lambda answer: isinstance(answer, dict))
 
 
 def _sync(project: Path, venv: Path) -> None:
@@ -310,17 +308,20 @@ def _ask(project: Path, folder: str, venv: Path, probe: str, *args: str) -> byte
     return done.stdout
 
 
-def _text_map(out: bytes, what: str, empty: bool = True) -> dict[str, str]:
-    """out read as a JSON object of texts (with empty=False, of at least one); ValueError, in one
-    line with what (who printed what not), when it is none."""
+def _answer(out: bytes, missing: str, fits: Callable[[object], bool]) -> dict:
+    """out, what a probe printed, read as JSON; ValueError, in one line with missing (who printed what
+    not), unless the answer fits."""
     try:
         answer = json.loads(out)
     except ValueError:
         answer = None
-    if not isinstance(answer, dict) or not (empty or answer) or not all(isinstance(key, str) and isinstance(value, str)
-                                               for key, value in answer.items()):
-        raise ValueError(f"asked about the wiki format, {what} but {out[:200]!r}")
+    if not fits(answer):
+        raise ValueError(f"{missing} but {out[:200]!r}")
     return answer
+
+
+def _is_text_map(answer: object) -> bool:
+    return isinstance(answer, dict) and all(isinstance(text, str) for text in answer.values())
 
 
 def wiki_schemas(project: Path, venv: Path) -> dict[str, str]:
@@ -329,7 +330,8 @@ def wiki_schemas(project: Path, venv: Path) -> dict[str, str]:
     connection_keys synced; raises like _ask, and ValueError when the probe prints no such
     answer."""
     out = _ask(project, _KEY_PROBES["spine"][0], venv, _SPINE_WIKI_PROBE)
-    return _text_map(out, "Spine printed no wiki schemas", empty=False)
+    return _answer(out, "asked about the wiki format, Spine printed no wiki schemas",
+                   lambda answer: bool(answer) and _is_text_map(answer))
 
 
 def wiki_schema_problems(project: Path, venv: Path, schemas: dict[str, str]) -> dict[str, str]:
@@ -340,7 +342,7 @@ def wiki_schema_problems(project: Path, venv: Path, schemas: dict[str, str]) -> 
     given = venv.parent / "spine-wiki-schemas.json"
     given.write_text(json.dumps(schemas), encoding="utf-8")
     out = _ask(project, _KEY_PROBES["thalamus"][0], venv, _THALAMUS_WIKI_PROBE, str(given))
-    return _text_map(out, "Thalamus printed no answer")
+    return _answer(out, "asked about the wiki format, Thalamus printed no answer", _is_text_map)
 
 
 def check_wiki_schemas(problems: dict[str, str]) -> None:
@@ -362,14 +364,9 @@ def seam_answer(project: Path, name: str, venv: Path) -> dict:
     in venv, which holds its locked dependencies (_sync); raises like _ask, and ValueError when the
     probe prints no such answer."""
     out = _ask(project, ".", venv, _SEAM_PROBES[name])
-    try:
-        answer = json.loads(out)
-    except ValueError:
-        answer = None
-    if not isinstance(answer, dict) or not isinstance(answer.get("headings"), dict) \
-            or not answer["headings"] or "version" not in answer:
-        raise ValueError(f"printed no headings and version but {out[:200]!r}")
-    return answer
+    return _answer(out, "printed no headings and version", lambda answer: isinstance(answer, dict)
+                   and "version" in answer and isinstance(answer.get("headings"), dict)
+                   and bool(answer["headings"]))
 
 
 def check_seam(spine: dict, colliculus: dict) -> None:
@@ -813,23 +810,12 @@ def _build_wheels(exports: list[tuple]) -> dict[str, Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Checks the checkouts given with --spine, --thalamus and --colliculus (all required: the zip
-    installs all three), the Python pin and that no checkout has uncommitted changes; then exports
-    what is committed in each into a temporary folder, checks that the exports hold the same shared
-    files, checks that each committed uv.lock is up to date and exports its constraints from it,
-    asks Spine's and Thalamus' for the keys of their connection blocks and Spine's and Colliculus' for
-    the sections of a chat file and the format of the answers, and checks that they agree,
-    stamps each release with the build of this run (local time), builds each wheel there and checks
-    that it declares what the installers run and install (wheel_lacks), and assembles the zip in --out-dir
-    (default dist/ next to this script, created when missing); prints the zip's path. When a path is
-    no checkout of its project, a requires-python floor is not the installers' pin, the installers
-    disagree, a checkout has uncommitted changes or is no git checkout, has no committed uv.lock or
-    one that is out of date, a release has no version or already a local one, a shared file
-    is missing or differs, the parts do not agree, git or uv is missing, an export, a
-    question to a part or a build fails or a wheel lacks an entry point or the extra or is not a
-    pure-Python one of its project, it says so in one line on stderr and returns 2; the out folder
-    is then not touched, the temporary folder is removed, and uv does not run while a check that
-    needs no uv fails. The checkouts themselves are never changed."""
+    """Checks the checkouts given with --spine, --thalamus and --colliculus and what is committed in
+    them (docs/building.md names every check), builds the wheels and assembles the zip in --out-dir
+    (default dist/ next to this script, created when missing); prints the zip's path. When a check or
+    a build fails, or git or uv is missing, it says so in one line on stderr and returns 2; the out
+    folder is then not touched and the temporary folder is removed. The checks that need no uv come
+    first. The checkouts themselves are never changed."""
     parser = argparse.ArgumentParser(prog="build_zip.py", description=__doc__.splitlines()[0])
     parser.add_argument("--spine", type=Path, required=True, metavar="PATH",
                         help="a checkout of Spine, whose wheel goes into the zip")
