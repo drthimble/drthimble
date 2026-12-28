@@ -17,7 +17,8 @@
 #
 # DEMO_DIR (default /Users/Shared/drthimble-demo), SPINE, THALAMUS and COLLICULUS (the checkouts,
 # default next to this repository), HINDSIGHT_UPSTREAM and LLM_UPSTREAM (host:port, for setup and
-# start without a name), SPINE_TOML (a spine.toml whose [enrich] Colliculus' demo uses).
+# start without a name), SPINE_TOML (a spine.toml whose [enrich] Colliculus' demo uses; needed for
+# start colliculus, else the demo's own).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 DEMO_DIR=${DEMO_DIR:-/Users/Shared/drthimble-demo}
@@ -93,7 +94,7 @@ setup)
   forwarders
   rm -rf "$DEMO_DIR/knowledge" "$DEMO_DIR/wikis" "$DEMO_DIR/exports" "$DEMO_DIR/thalamus"
   cp "$HERE/spine.toml" "$HERE/tags.txt" "$DEMO_DIR/"
-  python3 "$HERE/make_chats.py" "$DEMO_DIR/exports"
+  uv run --no-project --python 3.14 python "$HERE/make_chats.py" "$DEMO_DIR/exports"
   spine spine wiki init --sink home
   spine spine wiki init --sink family --pages no
   spine spine wiki init --sink facts --accepts facts
@@ -117,6 +118,8 @@ start)
   if [ "${2:-}" = colliculus ]; then colliculus_start; echo "demo.sh: Colliculus runs"; exit; fi
   forwarders
   thalamus_setup
+  # The demo's own, whose LLM is behind the forwarder; "start colliculus" runs without one.
+  SPINE_TOML=${SPINE_TOML:-$DEMO_DIR/spine.toml}
   (cd "$SPINE" && nohup uv run --frozen --extra app spine-app --config "$DEMO_DIR/spine.toml" --no-browser \
     >"$DEMO_DIR/run/spine-app.log" 2>&1 &)
   (cd "$THALAMUS" && nohup uv run --frozen thalamus app --config "$DEMO_DIR/thalamus/thalamus.toml" --no-browser \
@@ -127,7 +130,7 @@ start)
   ;;
 record)
   mkdir -p "$DEMO_DIR/shots"
-  record() { uv run --no-project --with playwright --with markdown --with fastmcp python \
+  record() { uv run --no-project --python 3.14 --with playwright --with markdown --with fastmcp python \
     "$HERE/record.py" "$1" "$2" "$DEMO_DIR" "$DEMO_DIR/shots/$3.gif"; }
   for tour in ${2:-settings thalamus colliculus memory}; do
     case $tour in
@@ -155,7 +158,7 @@ stop)
   if [ -f "$DEMO_DIR/spine.toml" ]; then spine spine-app --quit || true; fi
   if [ -f "$DEMO_DIR/thalamus/thalamus.toml" ]; then thalamus_app --quit || true; fi
   if [ -f "$DEMO_DIR/colliculus/colliculus.toml" ]; then colli_app --quit || true; colli_spine --quit || true; fi
-  for p in "$DEMO_DIR"/run/*.pid; do [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null; rm -f "$p"; done
+  for p in "$DEMO_DIR"/run/*.pid; do kill "$(cat "$p" 2>/dev/null)" 2>/dev/null || true; rm -f "$p"; done
   ;;
 clean)
   "$0" stop || true

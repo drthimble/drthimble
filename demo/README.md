@@ -1,7 +1,7 @@
 # Demo for the tours in the READMEs
 
-The GIFs in the READMEs come from a demo instance of Spine, Thalamus and Colliculus: invented chats, a demo
-user `demo`, nothing of a real person. `demo.sh` builds it, starts it, records the tours and
+The GIFs in the READMEs come from a demo instance of Spine, Thalamus and Colliculus: invented chats,
+a demo user `demo`, nothing of a real person. `demo.sh` builds it, starts it, records the tours and
 removes it again, so they can be made anew after every release.
 
 What it needs:
@@ -31,12 +31,14 @@ demo/demo.sh clean      # stops everything and deletes $DEMO_DIR
 | `thalamus` | `thalamus-tour.gif` | Thalamus' README |
 | `colliculus` | `colliculus-tour.gif` | Colliculus' README |
 
-Colliculus' tour needs no Hindsight and no `setup`: `demo_questions.py` writes a small wiki of invented
-chats, and Colliculus searches it with the language model of a `spine.toml` you name:
-`SPINE_TOML=<path> demo.sh start colliculus`, then `demo.sh record colliculus`. The model's address and
-name go into the demo folder only, and `record.py` stops if a page would show them. The questions are
-the model's own; if none comes from the chat about the laptop, `record.py` stops: start it again. Its talk with an agent is drawn, not recorded; the answer goes to the app through
-`/mcp`. It settles a question for real: start it again before the next recording.
+Colliculus' tour needs no Hindsight and no `setup`: `demo_questions.py` writes a small wiki of
+invented chats, and Colliculus searches it with the language model of a `spine.toml` you name:
+`SPINE_TOML=<path> demo.sh start colliculus`, then `demo.sh record colliculus`. Without a name,
+`start` takes the demo's own `spine.toml`. The model's address and name go into the demo folder
+only, and `record.py` stops if a page would show them. The questions are the model's own; if none
+comes from the chat about the laptop, `record.py` stops: start it again. Its talk with an agent is
+drawn, not recorded; the answer goes to the app through `/mcp`. It settles a question for real:
+start it again before the next recording.
 
 Each tour also comes as a page of still pictures, for those who want to look closer:
 `docs/spine-tour.md` with `docs/images/spine-tour/`, and so on. The READMEs link their GIF to that
