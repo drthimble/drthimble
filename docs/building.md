@@ -7,7 +7,9 @@ python3 build_zip.py --spine ../spine --thalamus ../thalamus --colliculus ../col
 
 A zip that is published is built on GitHub (`.github/workflows/release.yml`), from a tag:
 
-1. Spine, Thalamus and Colliculus have their release tags `v<release>`.
+1. Spine, Thalamus and Colliculus have their release tags `v<release>`, also in their repositories
+   on GitHub, and those are public: the workflow reads them without a token of its own. Without
+   one of them it fails before it publishes anything.
 2. `CHANGELOG.md` gets a row for the new zip: its build (the local time, see
    [Versions](versions.md)), the three releases and a note.
 3. The commit with that row goes to `main`, and the tag `build-<build>` onto it. The workflow
