@@ -47,12 +47,10 @@ folder. The checks that need no uv come first, so that uv does not run while one
 
   | Files | In |
   |---|---|
-  | `static/base.css`, `static/htmx.min.js`, `static/spine-day.svg`, `static/spine-logo.svg`, `templates/locked.html`, `templates/bye.html` | the web folders of all three: `spine_app/web/`, `src/thalamus/interfaces/web/`, `colliculus_app/web/` |
-  | `static/thalamus-day.svg`, `static/thalamus-logo.svg` | the web folders of Spine and Thalamus |
-  | `static/colliculus-day.svg`, `static/colliculus-logo.svg` | the web folders of Spine and Colliculus |
+  | `static/base.css`, `static/htmx.min.js`, the icons of the three apps (`static/<app>-day.svg`, `static/<app>-logo.svg`), `templates/locked.html`, `templates/bye.html` | the web folders of all three: `spine_app/web/`, `src/thalamus/interfaces/web/`, `colliculus_app/web/` |
   | `instance.py` (the instance folder, its lock and key), `running.py` (finding and quitting a running app) | `spine_app/`, `src/thalamus/app/`, `colliculus_app/` |
   | `toml_file.py` (changing a config file) | `spine_app/`, `src/thalamus/core/`, `colliculus/` |
-  | `security.py` (the guard of the pages), `session.py`, `language.py`, `sidebar.py`, `templates/forbidden.html` | the web folders of Thalamus and Colliculus (Spine's run on Flask) |
+  | `security.py` (the guard of the pages), `session.py`, `language.py`, `sidebar.py`, `companion.py` (the link to each other), `templates/forbidden.html`, `templates/companion.html`, `templates/_companion.html` | the web folders of Thalamus and Colliculus (Spine's run on Flask) |
   | `__init__.py` of the texts | `src/thalamus/interfaces/web/i18n/`, `colliculus_app/i18n/` |
   | `same-contradiction.json` | `tests/fixtures/` of Spine and Colliculus: the cases both test their rule with (see [The contract](contract.md)) |
 - **Pinned installs:** every checkout commits its `uv.lock` (Thalamus's container installs

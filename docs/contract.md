@@ -114,12 +114,14 @@ Colliculus. A change to any of them on their side needs a change here:
   - *installed*: its program lies in the folder of the app's own program (the uv tool bin
     folder), else on PATH;
   - *belongs here*: Spine through the `spine.toml` that Thalamus or Colliculus includes, those two
-    through their switches in Spine; Thalamus and Colliculus show no row of each other; an app
+    through their switches in Spine, `[app] thalamus` and `colliculus`, which Thalamus and
+    Colliculus read there to show each other (a file they cannot read counts as off); an app
     without a link in the config through its default instance (called without `--config`);
   - *running*: `<app> --url` ends with rc 0 and prints the start URL, rc 1 means not running, rc 2
     that it cannot be told or reached (also one that runs without its key); both count as not
     running on the overview;
-  - *start*: `<app> … --no-browser`, detached, blocking while the app runs, rc 0 also when it
+  - *start*: only Spine starts Thalamus and Colliculus, and they start only Spine:
+    `<app> … --no-browser`, detached, blocking while the app runs, rc 0 also when it
     runs already;
   - *stop*: `<app> --quit`, for the installers; an app offers it for another only where that
     other is not the base (Spine offers it for Thalamus and Colliculus, they not for Spine).

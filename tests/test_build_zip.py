@@ -1133,14 +1133,15 @@ def test_main_stamps_every_wheel_with_one_build(tmp_path, monkeypatch, capsys):
 
 def test_the_shared_files_and_where_each_part_keeps_them():
     of = {part: {path.rpartition("/")[2] for path in SHARED[part]} for part in PARTS}
-    look = {"base.css", "htmx.min.js", "spine-day.svg", "spine-logo.svg", "locked.html", "bye.html"}
+    icons = {f"{part}-{time}.svg" for part in PARTS for time in ("day", "logo")}
+    look = {"base.css", "htmx.min.js", "locked.html", "bye.html"} | icons
     code = {"instance.py", "running.py", "toml_file.py"}
-    pages = {"security.py", "session.py", "language.py", "sidebar.py", "forbidden.html", "__init__.py"}
-    icons = {part: {f"{part}-day.svg", f"{part}-logo.svg"} for part in ("thalamus", "colliculus")}
+    pages = {"security.py", "session.py", "language.py", "sidebar.py", "companion.py",
+             "forbidden.html", "companion.html", "_companion.html", "__init__.py"}
     assert of == {
-        "spine": look | code | icons["thalamus"] | icons["colliculus"] | {"same-contradiction.json"},
-        "thalamus": look | code | pages | icons["thalamus"],
-        "colliculus": look | code | pages | icons["colliculus"] | {"same-contradiction.json"}}
+        "spine": look | code | {"same-contradiction.json"},
+        "thalamus": look | code | pages,
+        "colliculus": look | code | pages | {"same-contradiction.json"}}
 
 
 _CASES = ["differs", "missing in one", "missing in two"]
