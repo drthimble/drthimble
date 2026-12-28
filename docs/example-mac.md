@@ -96,7 +96,6 @@ reranking, then press **Check**. In `thalamus.toml`:
 embed_url  = "http://127.0.0.1:8081/v1/embeddings"
 rerank_url = "http://127.0.0.1:8082/v1/rerank"
 rerank_token_file = "secrets/reranker_token"   # the key from ~/models/api-key
-batch_size = 32
 max_concurrent = 2
 
 [search_all]
