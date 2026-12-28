@@ -134,6 +134,10 @@ if [ "$*" = --version ]; then
 fi
 printf '%s\\n' "uv $*" >> "$HOME/calls.log"
 bin="$HOME/.local/bin"
+# $HOME/install_fails names the part whose install fails.
+case "$*" in
+  "tool install "*"/drthimble_$(cat "$HOME/install_fails" 2>/dev/null)-"*) echo "error: no network" >&2; exit 2 ;;
+esac
 case "$*" in
   "tool dir --bin")
     if [ -f "$HOME/bin_dir" ]; then cat "$HOME/bin_dir"; else printf '%s\\n' "$bin"; fi ;;
@@ -194,6 +198,33 @@ def test_install_runs_the_steps_in_order(kit):
     # There was no spine-app yet, so nothing to quit.
     assert "spine-app --quit" not in calls
     assert str(kit.bin) in out.stdout
+
+
+@pytest.mark.parametrize("part", ["spine", "thalamus", "colliculus"])
+def test_a_failed_install_says_what_to_do(kit, part):
+    (kit.home / "install_fails").write_text(part)
+    out = kit.run()
+    assert out.returncode == 1
+    wheel = {"spine": WHEEL, "thalamus": THALAMUS_WHEEL, "colliculus": COLLICULUS_WHEEL}[part]
+    # uv's own reason first.
+    assert out.stderr == (
+        "error: no network\n"
+        f"install.sh: uv could not install {kit.zipdir / wheel}; its reason is above. Run this script "
+        "again once that is solved: it installs all three anew, your data stay. If it keeps failing, "
+        f'remove the installation with "{kit.stubs}/uv" tool uninstall drthimble-{part} and run this '
+        "script again\n")
+    # Stopped there: nothing is started, and it does not say it is installed.
+    calls = kit.calls()
+    assert "spine-app" not in calls
+    assert sum(c.startswith("uv tool install") for c in calls) == (
+        1 + ["spine", "thalamus", "colliculus"].index(part))
+    assert "are installed" not in out.stdout
+    # Run again, it repairs the installation.
+    (kit.home / "install_fails").unlink()
+    out = kit.run()
+    assert out.returncode == 0, out.stderr
+    kit.wait_for_start()
+    assert all((kit.bin / command).exists() for command in ("spine-app", "thalamus", "colli"))
 
 
 def test_every_install_pins_one_python():

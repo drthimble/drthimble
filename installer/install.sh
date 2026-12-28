@@ -246,6 +246,12 @@ check_bundle() {
         die "cannot make the shortcut: $icon_name.icns is missing in $here (extract the whole zip)"
 }
 
+# After a failed install of the wheel $1 of the part $2 (spine, thalamus or colliculus): the apps
+# have been quit and the parts before it are installed, so it says how to go on.
+die_install() {
+    die "uv could not install $1; its reason is above. Run this script again once that is solved: it installs all three anew, your data stay. If it keeps failing, remove the installation with \"$uv\" tool uninstall drthimble-$2 and run this script again"
+}
+
 install_app() {
     say "installing Spine $version with uv"
     # --force also takes a rebuilt wheel of the version that is already installed. uv uses a
@@ -257,18 +263,18 @@ install_app() {
     # fresh machine, for which a dependency may have no wheel yet. -c: the versions Spine locked
     # (see find_one_wheel).
     UV_PYTHON_PREFERENCE=only-managed "$uv" tool install --force --python '3.14' -c "$constraints" "${wheel}[app]" ||
-        die "uv could not install $wheel"
+        die_install "$wheel" spine
 }
 
-# The companion app $1 (Thalamus or Colliculus) of the version $2 goes into an environment of its
-# own, from the wheel $3, with the same Python as Spine and the versions it locked ($4; see
-# install_app).
+# The companion app $1 (Thalamus or Colliculus), the part $2 (thalamus or colliculus), of the
+# version $3 goes into an environment of its own, from the wheel $4, with the same Python as Spine
+# and the versions it locked ($5; see install_app).
 # No shortcut and no start: it runs when it is switched on in Spine's settings, or by hand
 # (<command> app --include <spine.toml> once, then <command> app).
 install_companion() {
-    say "installing $1 $2 with uv"
-    UV_PYTHON_PREFERENCE=only-managed "$uv" tool install --force --python '3.14' -c "$4" "$3" ||
-        die "uv could not install $3"
+    say "installing $1 $3 with uv"
+    UV_PYTHON_PREFERENCE=only-managed "$uv" tool install --force --python '3.14' -c "$5" "$4" ||
+        die_install "$4" "$2"
 }
 
 # The program of the bundle, Dr.Thimble's shortcut, starts spine-app in the background and ends
@@ -375,8 +381,8 @@ run_install() {
     quit_companion Thalamus thalamus
     quit_companion Colliculus colli
     install_app
-    install_companion Thalamus "$thalamus_version" "$thalamus_wheel" "$thalamus_constraints"
-    install_companion Colliculus "$colliculus_version" "$colliculus_wheel" "$colliculus_constraints"
+    install_companion Thalamus thalamus "$thalamus_version" "$thalamus_wheel" "$thalamus_constraints"
+    install_companion Colliculus colliculus "$colliculus_version" "$colliculus_wheel" "$colliculus_constraints"
     if is_darwin; then
         make_bundle
     fi
