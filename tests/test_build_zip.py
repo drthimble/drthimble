@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import warnings
@@ -47,15 +48,21 @@ PLACEHOLDERS = ["{build}", "{version}", "{drthimble_commit}",
 # and Spine's Hindsight sinks take hindsight and bank.
 KEYS = {"wikis": ["branch", "forge", "web_url"], "hindsight": ["token_env", "url"],
         "hindsight sinks": ["bank", "hindsight", "timeout"]}
-# The shared files of the fake checkouts, by their path in the web folder (each has them all).
-SHARED = {"static/base.css": b":root { --ink: #222; }\n", "static/htmx.min.js": b"var htmx = {};\n",
-          "static/spine-day.svg": b"<svg>spine day</svg>\n",
-          "static/spine-logo.svg": b"<svg>spine night</svg>\n",
-          "static/thalamus-day.svg": b"<svg>thalamus day</svg>\n",
-          "static/thalamus-logo.svg": b"<svg>thalamus night</svg>\n",
-          "static/colliculus-day.svg": b"<svg>colliculus day</svg>\n",
-          "static/colliculus-logo.svg": b"<svg>colliculus night</svg>\n",
-          "templates/locked.html": b"<p>locked</p>\n", "templates/bye.html": b"<p>bye</p>\n"}
+# The shared files of the fake checkouts: {part: {path in its checkout: content}}.
+SHARED = {part: {f"{folders[part]}/{name}": f"shared {name}\n".encode()
+                 for folders, names in build_zip._SHARED_FILES if part in folders for name in names}
+          for part in PARTS}
+# What both answer when asked for what they share (seam_answer): the sections of a chat file in two
+# languages, and the version of `colli corrections`.
+SEAMS = {
+    "spine": {"version": 1, "headings": {
+        "de": {"summary": "Kurz", "user_questions": "Fragen", "open_questions": "Offen",
+               "decisions": "Entschieden", "rejected": "Verworfen"},
+        "en": {"user_questions": "Questions", "open_questions": "Open", "decisions": "Decided",
+               "rejected": "Rejected"}}},
+    "colliculus": {"version": 1, "headings": {
+        "Fragen": "asked", "Offen": "open", "Entschieden": "decided", "Verworfen": "rejected",
+        "Questions": "asked", "Open": "open", "Decided": "decided", "Rejected": "rejected"}}}
 # What Spine answers when asked for the wiki-schema.toml it writes (wiki_schemas), and Thalamus
 # when asked which of them it refuses (wiki_schema_problems): none.
 WIKI_SCHEMAS = {"no forge": "base = 1\n", "github": "base = 1\n"}
@@ -123,8 +130,7 @@ def _checkout(folder: Path, name: str, requires: str | None = ">=3.14",
               release: str | None = None, git: bool = True, lock: bool = True) -> Path:
     """A git repository with one commit of the pyproject.toml of a checkout of the project name,
     with version = release (its release of RELEASES by default) and requires-python =
-    requires (none when None), plus a tracked README.md, the shared files (SHARED, in the
-    folder of that project) and (with lock) a fake uv.lock; with git=False only the folder."""
+    requires (none when None), plus a tracked README.md, the shared files (SHARED) and (with lock) a fake uv.lock; with git=False only the folder."""
     folder.mkdir()
     if release is None:
         release = RELEASES[name]
@@ -133,10 +139,9 @@ def _checkout(folder: Path, name: str, requires: str | None = ">=3.14",
         f'[project]\nname = "{build_zip._PROJECT_NAMES[name]}"\nversion = "{release}"\n{line}\n'
         f'[project.scripts]\n{name} = "{name}.cli:main"\n', encoding="utf-8")
     (folder / "README.md").write_text(f"# {name}\n", encoding="utf-8")
-    web = folder / build_zip._WEB_DIRS[name]
-    for file, data in SHARED.items():
-        (web / file).parent.mkdir(parents=True, exist_ok=True)
-        (web / file).write_bytes(data)
+    for file, data in SHARED[name].items():
+        (folder / file).parent.mkdir(parents=True, exist_ok=True)
+        (folder / file).write_bytes(data)
     if lock:
         (folder / "uv.lock").write_text(f"# the lock of {name}\n", encoding="utf-8")
     if git:
@@ -246,13 +251,15 @@ def _fake_build_wheel(built: list, **declared: dict):
 
 def _fake_uv_steps(monkeypatch) -> list:
     """Stand-ins for check_lock (passes), export_constraints (b"constraints of <name>", <name>
-    from the pyproject.toml of the project), connection_keys (KEYS), wiki_schemas (WIKI_SCHEMAS)
-    and wiki_schema_problems (none); returns the list of
+    from the pyproject.toml of the project), connection_keys (KEYS), wiki_schemas (WIKI_SCHEMAS),
+    wiki_schema_problems (none), _sync and seam_answer (SEAMS); returns the list of
     (step, project, its pyproject.toml's text then) the first two append to."""
     steps = []
     monkeypatch.setattr(build_zip, "connection_keys", lambda project, name, venv: KEYS)
     monkeypatch.setattr(build_zip, "wiki_schemas", lambda project, venv: WIKI_SCHEMAS)
     monkeypatch.setattr(build_zip, "wiki_schema_problems", lambda project, venv, schemas: {})
+    monkeypatch.setattr(build_zip, "_sync", lambda project, venv: None)
+    monkeypatch.setattr(build_zip, "seam_answer", lambda project, name, venv: SEAMS[name])
 
     def check_lock(project: Path) -> None:
         steps.append(("check", project, (project / "pyproject.toml").read_text(encoding="utf-8")))
@@ -443,6 +450,8 @@ def test_build_reports_a_failed_build(tmp_path, monkeypatch, capsys):
                                  '  run) case "$*" in\n'
                                  f"    *render_wiki_schema*) printf '%s\\n' '{json.dumps(WIKI_SCHEMAS)}' ;;\n"
                                  "    *load_schema*) echo '{}' ;;\n"
+                                 f"    *spine.colliculus*) echo '{json.dumps(SEAMS['spine'])}' ;;\n"
+                                 f"    *colliculus.chats*) echo '{json.dumps(SEAMS['colliculus'])}' ;;\n"
                                  f"    *) echo '{json.dumps(KEYS)}' ;; esac; exit 0 ;; esac\n"
                                  "echo 'build backend failed' >&2\nexit 1\n")
     checkouts = _checkouts(tmp_path)
@@ -460,7 +469,8 @@ def test_build_reports_a_failed_build(tmp_path, monkeypatch, capsys):
 # (to $LOG.env). lock --check fails (rc 1) when that pyproject.toml names the project in $STALE;
 # export prints two constraint lines naming the project and its arguments; sync passes; run
 # prints $SPINE_KEYS or $THALAMUS_KEYS (by that pyproject.toml's name), asked about the wiki
-# format $SPINE_WIKI or $THALAMUS_WIKI (by the probe's code); build writes an sdist and
+# format $SPINE_WIKI or $THALAMUS_WIKI, about the seam $SPINE_SEAM or $COLLICULUS_SEAM (by the
+# probe's code); build writes an sdist and
 # the given wheels into the folder after --out-dir: $SPINE_WHEELS when that pyproject.toml names
 # spine, $THALAMUS_WHEELS when it names thalamus, $COLLICULUS_WHEELS when it names colliculus, else
 # $WHEELS.
@@ -487,6 +497,8 @@ case "$1" in
     case "$*" in
       *render_wiki_schema*) keys=$SPINE_WIKI ;;
       *load_schema*) keys=$THALAMUS_WIKI ;;
+      *spine.colliculus*) keys=$SPINE_SEAM ;;
+      *colliculus.chats*) keys=$COLLICULUS_SEAM ;;
     esac
     printf '%s\\n' "$keys"
     exit 0 ;;
@@ -521,6 +533,8 @@ def _use_stub(tmp_path: Path, monkeypatch, spine_wheels: str = WHEEL) -> Path:
     monkeypatch.setenv("THALAMUS_KEYS", json.dumps(KEYS))
     monkeypatch.setenv("SPINE_WIKI", json.dumps(WIKI_SCHEMAS))
     monkeypatch.setenv("THALAMUS_WIKI", "{}")
+    monkeypatch.setenv("SPINE_SEAM", json.dumps(SEAMS["spine"]))
+    monkeypatch.setenv("COLLICULUS_SEAM", json.dumps(SEAMS["colliculus"]))
     # The wheels it builds, the real kind (whatever their names say).
     wheel_dir = tmp_path / "wheels"
     wheel_dir.mkdir()
@@ -547,18 +561,19 @@ def test_main_builds_every_checkout(tmp_path, monkeypatch, capsys):
     calls = [line.split("|") for line in log.read_text(encoding="utf-8").splitlines()]
     # Every lock checked and its constraints exported, on the unstamped exports (uv lock --check
     # would take the stamped version for a change), then Spine and Thalamus asked for their keys,
-    # then Spine for its wiki schemas and Thalamus whether it reads them, before any wheel is
-    # built.
+    # then Spine for its wiki schemas and Thalamus whether it reads them, then Spine and Colliculus
+    # for what they share, before any wheel is built.
     assert [args.split()[0] for _, args, _ in calls] == [
         "lock", "export", "lock", "export", "lock", "export", "sync", "run", "sync", "run",
-        "run", "run", "build", "build", "build"]
-    for _, args, version in calls[:12]:
+        "run", "run", "run", "sync", "run", "build", "build", "build"]
+    for _, args, version in calls[:15]:
         assert "+" not in version
     # Spine, Thalamus and Colliculus, each in one export of its own.
-    for own in ((0, 1, 6, 7, 10, 12), (2, 3, 8, 9, 11, 13), (4, 5, 14)):
+    for own in ((0, 1, 6, 7, 10, 12, 15), (2, 3, 8, 9, 11, 16), (4, 5, 13, 14, 17)):
         assert len({calls[i][0] for i in own}) == 1
     assert len({cwd for cwd, _, _ in calls}) == 3
     assert "render_wiki_schema" in calls[10][1] and "load_schema" in calls[11][1]
+    assert "spine.colliculus" in calls[12][1] and "colliculus.chats" in calls[14][1]
     assert [args for _, args, _ in calls[:6]] == [
         "lock --check",
         "export --frozen --no-hashes --no-emit-project --no-default-groups --extra app",
@@ -569,7 +584,8 @@ def test_main_builds_every_checkout(tmp_path, monkeypatch, capsys):
     # The keys come from the export's own folder (Thalamus' src/), with only the locked
     # dependencies installed, into an environment beside the export, never into it.
     for (cwd, sync, _), (_, run, _), folder in ((calls[6], calls[7], "."),
-                                                (calls[8], calls[9], "src")):
+                                                (calls[8], calls[9], "src"),
+                                                (calls[13], calls[14], ".")):
         assert sync == "sync --frozen --quiet --no-dev --no-install-project"
         assert run.startswith("run --frozen --no-sync python -I -B -c ")
         assert Path(run.split()[-1]).resolve() == Path(cwd).resolve() / folder
@@ -578,8 +594,8 @@ def test_main_builds_every_checkout(tmp_path, monkeypatch, capsys):
     assert [(step, Path(venv).resolve()) for step, venv in envs] == [
         (step, Path(calls[i][0]).resolve().parent / "venv")
         for i in (6, 8) for step in ("sync", "run")] + [
-        ("run", Path(calls[i][0]).resolve().parent / "venv") for i in (10, 11)]
-    calls = calls[12:]
+        (calls[i][1].split()[0], Path(calls[i][0]).resolve().parent / "venv") for i in range(10, 15)]
+    calls = calls[15:]
     # uv builds the stamped exports, never a checkout, nor this repository.
     assert [version for _, _, version in calls] == [
         f'version = "{RELEASES[part]}+{BUILD}"' for part in PARTS]
@@ -1115,63 +1131,132 @@ def test_main_stamps_every_wheel_with_one_build(tmp_path, monkeypatch, capsys):
             assert z.read(f"{FOLDER}/{wheel}") == _wheel_bytes(part, f"{RELEASES[part]}+{BUILD}")
 
 
-def test_the_shared_files_are_the_ones_the_apps_serve():
-    look = {"static/base.css", "static/htmx.min.js", "static/spine-day.svg",
-            "static/spine-logo.svg", "templates/locked.html", "templates/bye.html"}
-    assert {other: set(names) for other, names in build_zip._SHARED_FILES.items()} == {
-        other: look | {f"static/{other}-day.svg", f"static/{other}-logo.svg"}
-        for other in ("thalamus", "colliculus")}
-    assert set(SHARED) == {name for names in build_zip._SHARED_FILES.values() for name in names}
+def test_the_shared_files_and_where_each_part_keeps_them():
+    of = {part: {path.rpartition("/")[2] for path in SHARED[part]} for part in PARTS}
+    look = {"base.css", "htmx.min.js", "spine-day.svg", "spine-logo.svg", "locked.html", "bye.html"}
+    code = {"instance.py", "running.py", "toml_file.py"}
+    pages = {"security.py", "session.py", "language.py", "sidebar.py", "forbidden.html", "__init__.py"}
+    icons = {part: {f"{part}-day.svg", f"{part}-logo.svg"} for part in ("thalamus", "colliculus")}
+    assert of == {
+        "spine": look | code | icons["thalamus"] | icons["colliculus"] | {"same-contradiction.json"},
+        "thalamus": look | code | pages | icons["thalamus"],
+        "colliculus": look | code | pages | icons["colliculus"] | {"same-contradiction.json"}}
 
 
-_OTHER_SIDE = ["missing in the other", "differs"]
-_EVERY_SIDE = [*_OTHER_SIDE, "missing in spine", "missing in both",
-               "only in spine's folder, not committed"]
+_CASES = ["differs", "missing in one", "missing in two"]
 
 
-@pytest.mark.parametrize("other,file,case", [
-    *((other, file, case) for other, file in (
-        ("thalamus", "static/base.css"), ("thalamus", "static/thalamus-logo.svg"),
-        ("thalamus", "templates/bye.html"), ("colliculus", "static/colliculus-logo.svg"))
-      for case in _EVERY_SIDE),
+@pytest.mark.parametrize("one,two,first,second,case", [
+    *((*pair, case) for case in [*_CASES, "missing in both", "only in the folder of one"] for pair in (
+        ("spine", "thalamus", "spine_app/web/static/base.css",
+         "src/thalamus/interfaces/web/static/base.css"),
+        ("spine", "thalamus", "spine_app/running.py", "src/thalamus/app/running.py"),
+        ("thalamus", "colliculus", "src/thalamus/interfaces/web/security.py",
+         "colliculus_app/web/security.py"),
+        ("spine", "colliculus", "tests/fixtures/same-contradiction.json",
+         "tests/fixtures/same-contradiction.json"))),
     # Of a file all three share, one missing in Spine is told of Thalamus, which comes first.
-    *(("colliculus", file, case) for file in ("static/base.css", "static/spine-logo.svg")
-      for case in _OTHER_SIDE)])
-def test_shared_static_files_must_be_equal(tmp_path, capsys, uv_calls, build_temp, other, file,
-                                           case):
+    *(("spine", "colliculus", "spine_app/toml_file.py", "colliculus/toml_file.py", case)
+      for case in ("differs", "missing in two"))])
+def test_shared_files_must_be_equal(tmp_path, capsys, uv_calls, build_temp, one, two, first, second,
+                                    case):
     checkouts = _checkouts(tmp_path)
-    web = build_zip._WEB_DIRS
-    if case in ("missing in spine", "missing in both"):
-        _commit_change(checkouts["spine"], f"{web['spine']}/{file}", None)
-    if case in ("missing in the other", "missing in both"):
-        _commit_change(checkouts[other], f"{web[other]}/{file}", None)
-    if case == "only in spine's folder, not committed":
+    if case in ("missing in one", "missing in both", "only in the folder of one"):
+        _commit_change(checkouts[one], first, None)
+    if case in ("missing in two", "missing in both"):
+        _commit_change(checkouts[two], second, None)
+    if case == "only in the folder of one":
         # The build takes what is committed: a file only in the folder is missing there.
-        _commit_change(checkouts["spine"], f"{web['spine']}/{file}", None)
-        (checkouts["spine"] / web["spine"] / file).write_bytes(SHARED[file])
+        (checkouts[one] / first).write_bytes(SHARED[one][first])
     if case == "differs":
-        _commit_change(checkouts[other], f"{web[other]}/{file}", SHARED[file] + b"/* newer */\n")
+        _commit_change(checkouts[two], second, SHARED[two][second] + b"# newer\n")
     assert _main(tmp_path, checkouts) == 2
     captured = capsys.readouterr()
-    title = TITLES[other]
-    where = f"Spine's {web['spine']}/{file}, {title}' {web[other]}/{file}"
+    name = next(n for folders, names in build_zip._SHARED_FILES for n in names
+                if folders.get(one) and f"{folders[one]}/{n}" == first)
+    where = f"({TITLES[one]}: {first}, {TITLES[two]}: {second})"
+    a, b = (shlex.quote(str(checkouts[part].resolve() / file)) for part, file in ((one, first), (two, second)))
+    missing = f"{name} is missing in %s {where}; it is the same file in both: cp %s %s, then commit it"
     expected = {
-        "missing in spine": f"{file} is missing in Spine ({where}); copy it from "
-                            f"{title} and commit it: both apps serve the same file",
-        "missing in the other": f"{file} is missing in {title} ({where}); copy it from "
-                                "Spine and commit it: both apps serve the same file",
-        "missing in both": f"{file} is missing in both Spine and {title} ({where}); "
-                           "both apps serve it",
-        "differs": f"{file} differs between Spine and {title} ({where}); copy it from "
-                   "the newer side to the other and commit it: both apps serve the same file",
+        "differs": f"{name} differs between {TITLES[one]} and {TITLES[two]} {where}; it is the same file "
+                   f"in both. If {TITLES[one]} has the newer one: cp {a} {b}, else the other way round; "
+                   "then commit it",
+        "missing in one": missing % (TITLES[one], b, a),
+        "missing in two": missing % (TITLES[two], a, b),
+        "missing in both": f"{name} is missing in both {TITLES[one]} and {TITLES[two]} {where}; both need it",
     }
-    expected["only in spine's folder, not committed"] = expected["missing in spine"]
+    expected["only in the folder of one"] = expected["missing in one"]
     assert captured.err == f"build_zip.py: {expected[case]}\n"
     assert captured.out == ""
     # Checked before uv runs; the exports are gone.
     assert uv_calls == []
     assert list(build_temp.iterdir()) == []
     assert not (tmp_path / "out").exists()
+
+
+def test_every_shared_file_is_compared(tmp_path):
+    """One byte more in any part, in any of its shared files, stops the build."""
+    exports = {part: tmp_path / part for part in PARTS}
+    for part, files in SHARED.items():
+        for file, data in files.items():
+            (exports[part] / file).parent.mkdir(parents=True, exist_ok=True)
+            (exports[part] / file).write_bytes(data)
+    build_zip.check_shared_files(exports, exports)
+    for part, files in SHARED.items():
+        for file, data in files.items():
+            (exports[part] / file).write_bytes(data + b"x")
+            with pytest.raises(ValueError, match=re.escape(file)):
+                build_zip.check_shared_files(exports, exports)
+            (exports[part] / file).write_bytes(data)
+
+
+def _seam(name: str, **changes) -> dict:
+    return {**json.loads(json.dumps(SEAMS[name])), **changes}
+
+
+def test_equal_seams_pass():
+    # What Colliculus does not read (Spine's summary) and what Spine no longer writes do not matter.
+    old = {**SEAMS["colliculus"]["headings"], "Asked": "asked"}
+    build_zip.check_seam(SEAMS["spine"], _seam("colliculus", headings=old))
+
+
+@pytest.mark.parametrize("language,change,problem", [
+    ("de", {"user_questions": "Was du wissen wolltest"},
+     'de: Colliculus does not read "## Was du wissen wolltest" as asked'),
+    ("en", {"open_questions": "Decided"}, 'en: Colliculus does not read "## Decided" as open'),
+    ("en", {"rejected": None}, "en: Spine's chat.md has no section with $rejected"),
+    ("fr", dict(SEAMS["spine"]["headings"]["en"], decisions="Décisions"),
+     'fr: Colliculus does not read "## Décisions" as decided')])
+def test_a_section_colliculus_does_not_know_is_named(language, change, problem):
+    spine = _seam("spine")
+    headings = {**spine["headings"].get(language, {}), **change}
+    spine["headings"][language] = {key: value for key, value in headings.items() if value is not None}
+    with pytest.raises(ValueError) as exc:
+        build_zip.check_seam(spine, SEAMS["colliculus"])
+    assert str(exc.value) == (
+        f"Colliculus does not know the sections of Spine's chat files ({problem}), and would find no "
+        "questions without an error; change HEADINGS in colliculus/chats.py or "
+        "spine/wiki/lang/*/chat.md and commit it")
+
+
+@posix_only
+@pytest.mark.parametrize("answer,expected", [
+    (json.dumps(_seam("colliculus", version=2)),
+     ("Spine and Colliculus speak different versions of `colli corrections` (Spine 1, "
+     "spine/colliculus.py; Colliculus 2, colliculus/corrections.py); change the side that is behind "
+     "and commit it")),
+    ("loading", ("asking Colliculus (exported from {given}) what it shares with the other: it printed no "
+                "headings and version but b'loading\\n'"))])
+def test_a_seam_that_does_not_fit_stops_before_building(tmp_path, monkeypatch, capsys, build_temp,
+                                                        answer, expected):
+    checkouts = _checkouts(tmp_path)
+    log = _use_stub(tmp_path, monkeypatch)
+    monkeypatch.setenv("COLLICULUS_SEAM", answer)
+    assert _main(tmp_path, checkouts) == 2
+    captured = capsys.readouterr()
+    assert captured.err == f"build_zip.py: {expected.format(given=checkouts['colliculus'])}\n"
+    assert captured.out == "" and _no_build(log)
+    assert list(build_temp.iterdir()) == [] and not (tmp_path / "out").exists()
 
 
 def test_equal_connection_keys_pass():
@@ -1495,3 +1580,27 @@ def test_the_zip_names_the_commits_it_is_built_from(tmp_path, monkeypatch, capsy
     # This repository's own commit (a checkout here, possibly with changes being made).
     assert re.search(r"  Dr\.Thimble ([0-9a-f]{40}( with uncommitted changes)?|unknown)\n",
                      readme)
+
+
+@_needs_uv
+def test_the_seam_probes_with_the_real_uv(tmp_path, monkeypatch):
+    spine = _real_project(tmp_path / "spine", monkeypatch)
+    colliculus = _real_project(tmp_path / "colliculus", monkeypatch)
+    _fake_modules(spine, {"spine/colliculus.py": "VERSION = 1\n"})
+    for language, heading in (("de", "Fragen des Nutzers"), ("en", "User questions")):
+        pack = spine / "spine" / "wiki" / "lang" / language / "chat.md"
+        pack.parent.mkdir(parents=True)
+        pack.write_text(f"# $title\n\n$source\n\n## {heading}\n\n$user_questions\n\n## More\n$rejected\n",
+                        encoding="utf-8")
+    _fake_modules(colliculus, {"colliculus/chats.py": 'HEADINGS = {"User questions": "asked"}\n',
+                               "colliculus/corrections.py": "VERSION = 1\n"})
+    answers = {}
+    for project in (spine, colliculus):
+        venv = tmp_path / f"{project.name}-venv"
+        build_zip._sync(project, venv)
+        answers[project.name] = build_zip.seam_answer(project, project.name, venv)
+    assert answers == {
+        "spine": {"version": 1, "headings": {
+            "de": {"user_questions": "Fragen des Nutzers", "rejected": "More"},
+            "en": {"user_questions": "User questions", "rejected": "More"}}},
+        "colliculus": {"version": 1, "headings": {"User questions": "asked"}}}

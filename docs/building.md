@@ -39,14 +39,22 @@ folder. The checks that need no uv come first, so that uv does not run while one
   missing from the zip without a word. Unversioned files (`.idea/`, a stale `build/`) do not stop
   it and never get into the zip. A release without a `version`, or one that already carries a
   local version (`+`), stops it as well.
-- **Shared files:** what the apps serve alike is the same, byte for byte, in Spine's export and in
-  those of Thalamus and Colliculus (below Spine's `spine_app/web/`, `src/thalamus/interfaces/web/`
-  and `colliculus_app/web/`): `static/base.css`, `static/htmx.min.js`,
-  `static/spine-day.svg`, `static/spine-logo.svg`, the pages `templates/locked.html` and
-  `templates/bye.html`, and the icons of the companion (`static/thalamus-day.svg` and
-  `static/thalamus-logo.svg`, `static/colliculus-day.svg` and `static/colliculus-logo.svg`: the
-  apps link each other with their icons, day or night). When one is missing on a side or they
-  differ, copy the newer one over the other and commit it.
+- **Shared files:** some files are the same, byte for byte, in several parts, so that a fix in one of
+  them reaches all. When one is missing on a side or two differ, the message names both places and
+  the `cp` command from one to the other; copy the newer one, run the other part's tests and commit
+  it. What is a part's own in shared code stands in a `names.py` beside it, which is not compared.
+  The list is `_SHARED_FILES` in `build_zip.py`:
+
+  | Files | In |
+  |---|---|
+  | `static/base.css`, `static/htmx.min.js`, `static/spine-day.svg`, `static/spine-logo.svg`, `templates/locked.html`, `templates/bye.html` | the web folders of all three: `spine_app/web/`, `src/thalamus/interfaces/web/`, `colliculus_app/web/` |
+  | `static/thalamus-day.svg`, `static/thalamus-logo.svg` | the web folders of Spine and Thalamus |
+  | `static/colliculus-day.svg`, `static/colliculus-logo.svg` | the web folders of Spine and Colliculus |
+  | `instance.py` (the instance folder, its lock and key), `running.py` (finding and quitting a running app) | `spine_app/`, `src/thalamus/app/`, `colliculus_app/` |
+  | `toml_file.py` (changing a config file) | `spine_app/`, `src/thalamus/core/`, `colliculus/` |
+  | `security.py` (the guard of the pages), `session.py`, `language.py`, `sidebar.py`, `templates/forbidden.html` | the web folders of Thalamus and Colliculus (Spine's run on Flask) |
+  | `__init__.py` of the texts | `src/thalamus/interfaces/web/i18n/`, `colliculus_app/i18n/` |
+  | `same-contradiction.json` | `tests/fixtures/` of Spine and Colliculus: the cases both test their rule with (see [The contract](contract.md)) |
 - **Pinned installs:** every checkout commits its `uv.lock` (Thalamus's container installs
   from it as well, with `uv sync --locked`). In each export the script checks with
   `uv lock --check` that the lock is up to date with that `pyproject.toml`, then exports the
@@ -69,6 +77,13 @@ folder. The checks that need no uv come first, so that uv does not run while one
   `thalamus/sources/wiki/schema/model.py`), in the environments of the connection keys. Its
   `base` is the version of the wiki format: a Spine that writes another `base` than Thalamus
   reads stops the script, with Thalamus' reason and the forges it applies to.
+- **Spine and Colliculus:** Spine's export is asked for the headings of the sections in its language
+  packs (`spine/wiki/lang/*/chat.md`), Colliculus' for those it knows (`HEADINGS` in
+  `colliculus/chats.py`): the user's questions, the open questions, the decisions and the rejected
+  must be known under the right name in every language. Both also name the version of the format of
+  `colli corrections` (`VERSION` in `spine/colliculus.py` and `colliculus/corrections.py`), which
+  must be the same. Without this check a renamed heading gives no error: Colliculus would find no
+  questions.
 - **Wheels:** checked on each wheel as soon as it is built (`uv build`, in its export): Spine's
   must declare the console script `spine`, the gui script `spine-app` and the extra `app`,
   Thalamus' the console script `thalamus`, Colliculus' the console script `colli` (read from the `entry_points.txt` and `METADATA` in the

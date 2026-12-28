@@ -26,6 +26,7 @@ import io
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tarfile
@@ -80,15 +81,34 @@ _WHEEL_NEEDS = {
     "thalamus": {"console script": ["thalamus"], "gui script": [], "extra": []},
     "colliculus": {"console script": ["colli"], "gui script": [], "extra": []},
 }
-# The files Spine serves as well as each companion app (one look: the style, htmx, each other's
-# icons for the companion links, the pages of a locked and of a stopped app), byte for byte the
-# same on both sides, by their path in the web folder each checkout keeps them in.
-_LOOK = ["static/base.css", "static/htmx.min.js", "static/spine-day.svg",
-         "static/spine-logo.svg", "templates/locked.html", "templates/bye.html"]
-_SHARED_FILES = {"thalamus": [*_LOOK, "static/thalamus-day.svg", "static/thalamus-logo.svg"],
-                 "colliculus": [*_LOOK, "static/colliculus-day.svg", "static/colliculus-logo.svg"]}
+# The files that are the same, byte for byte, in several parts: ({part: folder in its checkout},
+# names). First what the apps serve (one look: the style, htmx, each other's icons for the links, the
+# pages of a locked and of a stopped app), then the code they share (what is a part's own in it stands
+# in a names.py beside it), then the cases both sides of a contradiction are tested with.
 _WEB_DIRS = {"spine": "spine_app/web", "thalamus": "src/thalamus/interfaces/web",
              "colliculus": "colliculus_app/web"}
+
+
+def _of(folders: dict[str, str], *parts: str) -> dict[str, str]:
+    return {part: folders[part] for part in parts}
+
+
+_SHARED_FILES = [
+    (_WEB_DIRS, ["static/base.css", "static/htmx.min.js", "static/spine-day.svg",
+                 "static/spine-logo.svg", "templates/locked.html", "templates/bye.html"]),
+    (_of(_WEB_DIRS, "spine", "thalamus"), ["static/thalamus-day.svg", "static/thalamus-logo.svg"]),
+    (_of(_WEB_DIRS, "spine", "colliculus"), ["static/colliculus-day.svg",
+                                             "static/colliculus-logo.svg"]),
+    ({"spine": "spine_app", "thalamus": "src/thalamus/app", "colliculus": "colliculus_app"},
+     ["instance.py", "running.py"]),
+    ({"spine": "spine_app", "thalamus": "src/thalamus/core", "colliculus": "colliculus"},
+     ["toml_file.py"]),
+    (_of(_WEB_DIRS, "thalamus", "colliculus"), ["security.py", "session.py", "language.py",
+                                                "sidebar.py", "templates/forbidden.html"]),
+    ({"thalamus": "src/thalamus/interfaces/web/i18n", "colliculus": "colliculus_app/i18n"},
+     ["__init__.py"]),
+    ({"spine": "tests/fixtures", "colliculus": "tests/fixtures"}, ["same-contradiction.json"]),
+]
 # How Spine and Thalamus are asked for the keys they take (Colliculus passes over what it does not
 # know): (folder of its packages in the checkout, code
 # that prints them as JSON, {block: sorted keys}). Both read the connection blocks [wikis.*] and
@@ -126,6 +146,25 @@ _THALAMUS_WIKI_PROBE = ("import pathlib, tempfile\n"
                         "            load_schema(path)\n"
                         "        except ValidateError as exc:\n"
                         "            answer[forge] = str(exc).replace(str(path), path.name)\n")
+# What Spine and Colliculus must agree on without an error of their own when they do not: the
+# sections of a chat file Colliculus reads, by the placeholder that fills them in Spine's language
+# packs (spine/wiki/lang/*/chat.md) and the name Colliculus knows them by (colliculus.chats.HEADINGS),
+# and the version of the format of `colli corrections`. Both are asked the same way; Spine answers
+# with {language: {placeholder: heading}}, Colliculus with {heading: name}.
+_SECTIONS = {"user_questions": "asked", "open_questions": "open", "decisions": "decided",
+             "rejected": "rejected"}
+_SEAM_PROBES = {
+    "spine": ("import pathlib, re\n"
+              "from spine.colliculus import VERSION\n"
+              "packs = pathlib.Path(sys.argv[1], 'spine/wiki/lang').glob('*/chat.md')\n"
+              "headings = {pack.parent.name: {name: heading for heading, name in re.findall(\n"
+              "    r'^## (.+?)[ ]*\\n\\s*\\$(\\w+)', pack.read_text(encoding='utf-8'), re.MULTILINE)}\n"
+              "    for pack in sorted(packs)}\n"
+              "answer = {'version': VERSION, 'headings': headings}\n"),
+    "colliculus": ("from colliculus.chats import HEADINGS\n"
+                   "from colliculus.corrections import VERSION\n"
+                   "answer = {'version': VERSION, 'headings': HEADINGS}\n"),
+}
 
 
 def build_number(when: datetime) -> str:
@@ -239,16 +278,20 @@ def connection_keys(project: Path, name: str, venv: Path) -> dict[str, list[str]
     step fails (its cmd names the step, uv sync or uv run; uv's and Python's output, which names
     the cause, goes to the terminal) and ValueError when the probe prints no such answer."""
     folder, probe = _KEY_PROBES[name]
-    env = dict(os.environ, UV_PROJECT_ENVIRONMENT=str(venv))
-    # --quiet: not the list of every package installed; uv's errors still show.
-    subprocess.run(["uv", "sync", "--frozen", "--quiet", "--no-dev", "--no-install-project"],
-                   cwd=project, check=True, env=env)
+    _sync(project, venv)
     out = _ask(project, folder, venv,
                probe + "answer = {block: sorted(found) for block, found in keys.items()}\n")
     try:
         return json.loads(out)
     except ValueError:
         raise ValueError(f"printed no keys but {out[:200]!r}") from None
+
+
+def _sync(project: Path, venv: Path) -> None:
+    """Installs the locked dependencies of the export project into venv, as connection_keys says."""
+    # --quiet: not the list of every package installed; uv's errors still show.
+    subprocess.run(["uv", "sync", "--frozen", "--quiet", "--no-dev", "--no-install-project"],
+                   cwd=project, check=True, env=dict(os.environ, UV_PROJECT_ENVIRONMENT=str(venv)))
 
 
 def _ask(project: Path, folder: str, venv: Path, probe: str, *args: str) -> bytes:
@@ -314,6 +357,45 @@ def check_wiki_schemas(problems: dict[str, str]) -> None:
                          "commit it")
 
 
+def seam_answer(project: Path, name: str, venv: Path) -> dict:
+    """What the part name (spine or colliculus) says of the seam between the two (_SEAM_PROBES). Runs
+    in venv, which holds its locked dependencies (_sync); raises like _ask, and ValueError when the
+    probe prints no such answer."""
+    out = _ask(project, ".", venv, _SEAM_PROBES[name])
+    try:
+        answer = json.loads(out)
+    except ValueError:
+        answer = None
+    if not isinstance(answer, dict) or not isinstance(answer.get("headings"), dict) \
+            or not answer["headings"] or "version" not in answer:
+        raise ValueError(f"printed no headings and version but {out[:200]!r}")
+    return answer
+
+
+def check_seam(spine: dict, colliculus: dict) -> None:
+    """Checks the answers of both (seam_answer): Colliculus knows the heading of each section it
+    reads (_SECTIONS) in each of Spine's languages, by the right name, and both speak the same
+    version of `colli corrections`. Raises ValueError, in one line naming what differs, otherwise."""
+    problems = []
+    for language, headings in sorted(spine["headings"].items()):
+        for placeholder, name in _SECTIONS.items():
+            heading = headings.get(placeholder)
+            if heading is None:
+                problems.append(f"{language}: Spine's chat.md has no section with ${placeholder}")
+            elif colliculus["headings"].get(heading) != name:
+                problems.append(f'{language}: Colliculus does not read "## {heading}" as {name}')
+    if problems:
+        raise ValueError("Colliculus does not know the sections of Spine's chat files "
+                         f"({'; '.join(problems)}), and would find no questions without an error; "
+                         "change HEADINGS in colliculus/chats.py or spine/wiki/lang/*/chat.md and "
+                         "commit it")
+    if spine["version"] != colliculus["version"]:
+        raise ValueError("Spine and Colliculus speak different versions of `colli corrections` "
+                         f"(Spine {spine['version']}, spine/colliculus.py; Colliculus "
+                         f"{colliculus['version']}, colliculus/corrections.py); change the side that "
+                         "is behind and commit it")
+
+
 def check_connection_keys(spine: dict[str, list[str]], thalamus: dict[str, list[str]]) -> None:
     """Checks the keys of connection_keys of both parts: each block of _CONNECTION_BLOCKS takes
     the same keys in Spine and Thalamus, and Spine's Hindsight sinks still take
@@ -351,37 +433,43 @@ def build_wheel(out_dir: Path, project: Path) -> Path:
     return wheels[0]
 
 
-def check_shared_files(exports: dict[str, Path]) -> None:
-    """Checks that the export of Spine and that of each companion app (exports, by part) hold each
-    file they share (_SHARED_FILES), byte for byte the same, in their web folders (_WEB_DIRS).
-    Raises ValueError, in one line naming the file, when one is missing on a side or the two
-    differ."""
-    for other, names in _SHARED_FILES.items():
+def check_shared_files(exports: dict[str, Path], given: dict[str, Path]) -> None:
+    """Checks that the exports (by part) hold each file they share (_SHARED_FILES) byte for byte the
+    same. Raises ValueError, in one line naming the file, where it lies and, with the checkouts as
+    given, the command that copies it, when one is missing or two differ."""
+    for folders, names in _SHARED_FILES:
+        first, *others = folders
         for name in names:
-            _check_shared_file(name, exports, other)
+            for other in others:
+                _check_shared_file(name, {part: f"{folders[part]}/{name}" for part in (first, other)},
+                                   exports, given)
 
 
-def _check_shared_file(name: str, exports: dict[str, Path], other: str) -> None:
-    sides = {}
-    for part in ("spine", other):
-        try:
-            sides[_TITLES[part]] = (exports[part] / _WEB_DIRS[part] / name).read_bytes()
-        except FileNotFoundError:
-            sides[_TITLES[part]] = None
-    title = _TITLES[other]
-    where = f"Spine's {_WEB_DIRS['spine']}/{name}, {title}' {_WEB_DIRS[other]}/{name}"
-    missing = [side for side, data in sides.items() if data is None]
-    if len(missing) == 2:
-        raise ValueError(f"{name} is missing in both Spine and {title} ({where}); "
-                         "both apps serve it")
-    if missing:
-        there = title if missing == ["Spine"] else "Spine"
-        raise ValueError(f"{name} is missing in {missing[0]} ({where}); copy it from "
-                         f"{there} and commit it: both apps serve the same file")
-    if sides["Spine"] != sides[title]:
-        raise ValueError(f"{name} differs between Spine and {title} ({where}); copy "
-                         "it from the newer side to the other and commit it: both apps "
-                         "serve the same file")
+def _check_shared_file(name: str, paths: dict[str, str], exports: dict[str, Path],
+                       given: dict[str, Path]) -> None:
+    data = {}
+    for part, path in paths.items():
+        with contextlib.suppress(FileNotFoundError):
+            data[part] = (exports[part] / path).read_bytes()
+    one, two = paths
+    titles = f"{_TITLES[one]} and {_TITLES[two]}"
+    where = ", ".join(f"{_TITLES[part]}: {path}" for part, path in paths.items())
+    if not data:
+        raise ValueError(f"{name} is missing in both {titles} ({where}); both need it")
+
+    def copy(source: str, target: str) -> str:
+        return " ".join(["cp", *(shlex.quote(str(given[part] / paths[part]))
+                                 for part in (source, target))])
+
+    if len(data) == 1:
+        there, = data
+        missing = two if there == one else one
+        raise ValueError(f"{name} is missing in {_TITLES[missing]} ({where}); it is the same file in "
+                         f"both: {copy(there, missing)}, then commit it")
+    if data[one] != data[two]:
+        raise ValueError(f"{name} differs between {titles} ({where}); it is the same file in both. If "
+                         f"{_TITLES[one]} has the newer one: {copy(one, two)}, else the other way "
+                         "round; then commit it")
 
 
 def wheel_lacks(wheel: Path, name: str) -> list[str]:
@@ -636,10 +724,11 @@ def _export_all(checkouts: list[tuple], build: str, tmp: Path) -> list[tuple]:
         with _told(OSError, ValueError, before=f"the pyproject.toml of {title} in {given}: "):
             stamped = stamp_version((export / "pyproject.toml").read_text(encoding="utf-8"), build)
         exports.append((title, name, given, export, stamped))
-    # The apps serve the same style, htmx, favicons and pages; a change on one side only
-    # would give the apps of one zip different looks (or a different htmx).
+    # A change on one side only would give the apps of one zip different looks, or a fix (of the
+    # guard of the pages, say) that one of them lacks.
     with _told(ValueError):
-        check_shared_files({name: export for _, name, _, export, _ in exports})
+        check_shared_files({name: export for _, name, _, export, _ in exports},
+                           {name: path for _, name, _, path in checkouts})
     return exports
 
 
@@ -684,6 +773,24 @@ def _check_what_both_read(exports: list[tuple]) -> None:
         check_wiki_schemas(wiki_schema_problems(*projects["thalamus"], schemas))
 
 
+def _check_seam(exports: list[tuple]) -> None:
+    """What Spine and Colliculus read of each other without noticing a change (_SEAM_PROBES). Spine
+    is asked in the environment connection_keys synced, Colliculus in one of its own."""
+    answers = {}
+    for title, name, given, export, _ in exports:
+        if name not in _SEAM_PROBES:
+            continue
+        venv = export.parent / "venv"
+        asking = f"asking {title} (exported from {given}) what it shares with the other"
+        with _running_uv(asking + " failed ({step}: rc {rc}, its output is above)"), \
+                _told(ValueError, before=f"{asking}: it "):
+            if name not in _KEY_PROBES:
+                _sync(export, venv)
+            answers[name] = seam_answer(export, name, venv)
+    with _told(ValueError):
+        check_seam(answers["spine"], answers["colliculus"])
+
+
 def _build_wheels(exports: list[tuple]) -> dict[str, Path]:
     """Stamps and builds every export. What the installers run and install is checked in each
     wheel itself (as built from the pyproject.toml), before the next one is built."""
@@ -710,15 +817,16 @@ def main(argv: list[str] | None = None) -> int:
     installs all three), the Python pin and that no checkout has uncommitted changes; then exports
     what is committed in each into a temporary folder, checks that the exports hold the same shared
     files, checks that each committed uv.lock is up to date and exports its constraints from it,
-    asks Spine's and Thalamus' for the keys of their connection blocks and checks that they agree,
+    asks Spine's and Thalamus' for the keys of their connection blocks and Spine's and Colliculus' for
+    the sections of a chat file and the format of the answers, and checks that they agree,
     stamps each release with the build of this run (local time), builds each wheel there and checks
     that it declares what the installers run and install (wheel_lacks), and assembles the zip in --out-dir
     (default dist/ next to this script, created when missing); prints the zip's path. When a path is
     no checkout of its project, a requires-python floor is not the installers' pin, the installers
     disagree, a checkout has uncommitted changes or is no git checkout, has no committed uv.lock or
-    one that is out of date, a release has no version or already a local one, a shared static file
-    is missing or differs, the connection keys do not agree, git or uv is missing, an export, a
-    question for the keys or a build fails or a wheel lacks an entry point or the extra or is not a
+    one that is out of date, a release has no version or already a local one, a shared file
+    is missing or differs, the parts do not agree, git or uv is missing, an export, a
+    question to a part or a build fails or a wheel lacks an entry point or the extra or is not a
     pure-Python one of its project, it says so in one line on stderr and returns 2; the out folder
     is then not touched, the temporary folder is removed, and uv does not run while a check that
     needs no uv fails. The checkouts themselves are never changed."""
@@ -745,6 +853,7 @@ def main(argv: list[str] | None = None) -> int:
             exports = _export_all(checkouts, build, Path(tmp))
             constraints = _export_locks(exports)
             _check_what_both_read(exports)
+            _check_seam(exports)
             wheels = _build_wheels(exports)
             with _told(ValueError):
                 print(assemble(build, wheels, constraints, args.out_dir, commits))
