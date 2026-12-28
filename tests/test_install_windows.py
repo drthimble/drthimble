@@ -3,8 +3,8 @@
 the Windows pitfalls the scripts must avoid (Windows PowerShell 5.1 reads a script without BOM
 in the ANSI code page, indexes "$x[app]", aborts on redirected native stderr, does not stop on
 native exit codes, and & neither waits for a GUI program nor sets its exit code). With pwsh on
-PATH the script is also parsed and its argument check run; the full run is part of the Windows
-check of the stage."""
+PATH the script is also parsed and its argument check run; test_install_windows_run.py runs it for
+real, on GitHub's Windows machines only."""
 import os
 import re
 import shutil

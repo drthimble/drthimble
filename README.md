@@ -192,7 +192,9 @@ uv run --with pytest pytest -q
 `build_zip.py` and `icon/build_icons.py` must run under macOS's `/usr/bin/python3`, which is
 3.9: `from __future__ import annotations`, no `tomllib`, no `match`. `install.ps1` and
 `install.cmd` stay ASCII (Windows PowerShell 5.1 reads a script without BOM in the ANSI code
-page). The tests that run `install.ps1` need `pwsh` on `PATH` and are skipped without it.
+page). Two tests of `install.ps1` need `pwsh` on `PATH` and are skipped without it. The one that
+installs, updates and uninstalls with it (`tests/test_install_windows_run.py`) runs on GitHub's own
+Windows machines only, since it would write into the Start menu of whoever runs it.
 
 Dr.Thimble has no dependencies of its own, so its `uv.lock` is not committed (`.gitignore`);
 the `uv.lock` files that pin the installs are those of the three parts.
