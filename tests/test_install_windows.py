@@ -75,9 +75,10 @@ def test_ps1_rejects_extra_arguments_itself():
 
 def test_ps1_checks_the_exit_code_of_every_native_call():
     # $ErrorActionPreference = 'Stop' ignores native exit codes: every call of a program held in
-    # a variable goes through the one helper that checks $LASTEXITCODE.
+    # a variable goes through the one helper that checks $LASTEXITCODE. Only uv --version does
+    # not: a failure there must not stop the install.
     code = "\n".join(_code_lines())
-    assert re.findall(r"&\s*\$\w+", code) == ["& $FilePath"]
+    assert re.findall(r"&\s*\$\w+.*", code) == ["& $FilePath @ArgumentList", "& $Uv --version)) {"]
     assert "$LASTEXITCODE" in code
 
 
@@ -110,6 +111,23 @@ def test_ps1_quits_every_companion_before_it_changes_anything():
     body = _function_body("Stop-Companion")
     assert "Join-Path $Bin ($Command + '.exe')" in body and "Test-Path -LiteralPath $program" in body
     assert "Die" not in body and body.count("going on") == 2
+
+
+def test_ps1_checks_the_uv_version_before_anything_changes():
+    # As install.sh (test_an_old_uv_stops_before_anything_changes): only an uv that was already
+    # there, and only for an install.
+    get = _function_body("Get-OrInstallUv")
+    assert get.index("$uv = Find-Uv\n") < get.index("Assert-UvVersion $uv") < get.index("return $uv")
+    assert "Assert-UvVersion" not in _function_body("Uninstall-DrThimble")
+    install = _function_body("Install-DrThimble")
+    assert install.index("Get-OrInstallUv") < install.index("Stop-RunningApp ")
+    # The same bound and the same words in both installers.
+    sh = (PS1.parent / "install.sh").read_text(encoding="utf-8")
+    ps1 = PS1.read_text(encoding="ascii")
+    assert "\nuv_min_minor=13\n" in sh and "\n$uvMinMinor = 13\n" in ps1
+    for words in ("your uv is too old: ", "or newer is needed. Nothing was changed. Update it with ",
+                  "with the package manager it came from (e.g. ", "then run this script again"):
+        assert words in sh and words in ps1, words
 
 
 def test_ps1_enables_tls12_in_the_process_that_fetches_uv():

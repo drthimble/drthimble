@@ -11,8 +11,13 @@ me="install.sh"
 # no version of its own: each part has its releases, the zip is one build of all three.
 drthimble_build='{build}'
 # A missing uv is fetched in this version, so that every first install gets the same uv; an uv
-# that is already there is used as it is. install.ps1 names the same version.
+# that is already there is used as it is, if it is new enough (check_uv). install.ps1 names the
+# same version.
 uv_installer="https://astral.sh/uv/0.14.0/install.sh"
+# The oldest uv that works is 0.13.0. One before splits the value of -c at a space, so it cannot
+# install from a folder with a space in its name; a much older one knows only pre-releases of
+# Python 3.14, with which the install ends well but Thalamus and Colliculus do not run.
+uv_min_minor=13
 full_name="Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 app_bundle="$HOME/Applications/DrThimble.app"
 # The icon the shortcut gets: day or night, from --icon; empty keeps the one it has (choose_icon).
@@ -148,12 +153,28 @@ find_uv() {
     [ -n "$uv" ] || find_installed_uv
 }
 
-# Like find_uv, but fetches uv with its official installer when there is none. That installer
-# adds its folder to the shell profiles, for later terminals, not to this process: hence the
-# lookup in its folders afterwards.
+# Stops when the uv that was found is older than 0.$uv_min_minor.0. A version that cannot be read
+# (or numbers the shell cannot compare) does not hold the install up.
+check_uv() {
+    # The first line like "uv 0.14.0 (Homebrew 2026-12-17 aarch64-apple-darwin)", without the rest.
+    uv_version=$("$uv" --version | LC_ALL=C sed -n 's/^uv[^0-9]*\([0-9][0-9]*\.[0-9][^ ]*\).*/\1/p' | head -n 1) ||
+        uv_version=""
+    uv_minor=${uv_version#*.}
+    uv_minor=${uv_minor%%[!0-9]*}
+    if [ "${uv_version%%.*}" = 0 ] && [ "$uv_minor" -lt "$uv_min_minor" ] 2>/dev/null; then
+        die "your uv is too old: $uv is version $uv_version, and 0.$uv_min_minor.0 or newer is needed. Nothing was changed. Update it with \"$uv\" self update, or with the package manager it came from (e.g. brew upgrade uv), then run this script again"
+    fi
+}
+
+# Like find_uv, but fetches uv with its official installer when there is none, and checks the
+# version of one that is there (check_uv). That installer adds its folder to the shell profiles,
+# for later terminals, not to this process: hence the lookup in its folders afterwards.
 need_uv() {
     find_uv
-    [ -n "$uv" ] && return 0
+    if [ -n "$uv" ]; then
+        check_uv
+        return 0
+    fi
     say "uv is missing; fetching it with its official installer ($uv_installer)"
     # A failed download or install shows in the check below, with a clearer message.
     curl -LsSf "$uv_installer" | sh || true

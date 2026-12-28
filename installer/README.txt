@@ -31,7 +31,9 @@ Once, before you start, install git:
 
 The installer needs the network: astral.sh (uv, if it is missing), GitHub
 (a Python of uv's own, whatever Python the computer has) and PyPI (the
-packages). If it cannot reach them, ask about a proxy.
+packages). If it cannot reach them, ask about a proxy. An uv that is already on
+the computer must be 0.13.0 or newer; with an older one the installer stops and
+says how to update it.
 
 macOS: open the Terminal, change into this folder (type cd and a space, drag
 the folder onto the window, press Return) and run

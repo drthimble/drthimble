@@ -91,7 +91,9 @@ Then, in the extracted folder:
   *More info*, then *Run anyway*; if a company policy refuses scripts, ask your IT.
 
 The script first names itself (the full name and the zip's build). It checks for git,
-fetches [uv](https://docs.astral.sh/uv/) when it is missing, quits a running Spine
+fetches [uv](https://docs.astral.sh/uv/) when it is missing (one that is there must be 0.13.0 or
+newer; with an older one the script stops, before anything has changed, and says how to update it:
+`uv self update`, or the package manager it came from), quits a running Spine
 (`spine-app --quit`), Thalamus (`thalamus app --quit`) and Colliculus (`colli app --quit`),
 installs each wheel into an environment of its own with a Python 3.14 that uv fetches and manages itself (it never uses a
 Python the machine has installed) and exactly the package versions in its constraints file

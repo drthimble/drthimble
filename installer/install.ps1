@@ -18,8 +18,13 @@ param([string]$Icon, [switch]$Uninstall, [switch]$Help)
 $ErrorActionPreference = 'Stop'
 
 # A missing uv is fetched in this version, so that every first install gets the same uv; an uv
-# that is already there is used as it is. install.sh names the same version.
+# that is already there is used as it is, if it is new enough (Assert-UvVersion). install.sh names
+# the same version.
 $uvInstaller = 'https://astral.sh/uv/0.14.0/install.ps1'
+# The oldest uv that works is 0.13.0. One before splits the value of -c at a space, so it cannot
+# install from a folder with a space in its name; a much older one knows only pre-releases of
+# Python 3.14, with which the install ends well but Thalamus and Colliculus do not run.
+$uvMinMinor = 13
 # The build of this zip (its local time, e.g. 26k26p07); build_zip.py fills it in. Dr.Thimble has
 # no version of its own: each part has its releases, the zip is one build of all three.
 $drthimbleBuild = '{build}'
@@ -256,12 +261,35 @@ function Find-Uv {
     Find-UvInstalled
 }
 
-# Like Find-Uv, but fetches uv with its official installer when there is none. That installer
-# adds its folder to the user's PATH for later windows, not to this process, hence the lookup in
-# its folders afterwards.
+# Stops when the uv that was found is older than 0.$uvMinMinor.0. A version that cannot be read
+# (or an uv that does not even start) does not hold the install up.
+function Assert-UvVersion([string]$Uv) {
+    # Continue for the reason given in Invoke-Native.
+    $ErrorActionPreference = 'Continue'
+    $old = $null
+    try {
+        # The first line like "uv 0.14.0 (abcdef123 2026-12-17)", without the rest.
+        foreach ($line in @(& $Uv --version)) {
+            if ($line -match '^uv[^0-9]*(([0-9]+)\.([0-9]+)[^ ]*)') {
+                if ([int]$Matches[2] -eq 0 -and [int]$Matches[3] -lt $uvMinMinor) {
+                    $old = $Matches[1]
+                }
+                break
+            }
+        }
+    } catch { }
+    if ($old) {
+        Die "your uv is too old: $Uv is version $old, and 0.$uvMinMinor.0 or newer is needed. Nothing was changed. Update it with `"$Uv`" self update, or with the package manager it came from (e.g. winget upgrade astral-sh.uv), then run this script again"
+    }
+}
+
+# Like Find-Uv, but fetches uv with its official installer when there is none, and checks the
+# version of one that is there (Assert-UvVersion). That installer adds its folder to the user's
+# PATH for later windows, not to this process, hence the lookup in its folders afterwards.
 function Get-OrInstallUv {
     $uv = Find-Uv
     if ($uv) {
+        Assert-UvVersion $uv
         return $uv
     }
     Say "uv is missing; fetching it with its official installer ($uvInstaller)"

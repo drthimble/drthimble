@@ -125,7 +125,13 @@ if [ -f "$HOME/quit_rc" ]; then exit "$(cat "$HOME/quit_rc")"; fi
 printf '%s\\n' "{command}${{*:+ $*}}" >> "$HOME/calls.log"
 if [ -f "$HOME/{command}_quit_rc" ]; then exit "$(cat "$HOME/{command}_quit_rc")"; fi
 """)
+    # uv --version changes nothing and is not logged; $HOME/uv_version holds another answer.
     _write_stub(templates / "uv", f"""\
+if [ "$*" = --version ]; then
+  if [ -f "$HOME/uv_version" ]; then cat "$HOME/uv_version"; else echo "uv 0.14.0 (stub)"; fi
+  if [ -f "$HOME/uv_version_rc" ]; then exit "$(cat "$HOME/uv_version_rc")"; fi
+  exit 0
+fi
 printf '%s\\n' "uv $*" >> "$HOME/calls.log"
 bin="$HOME/.local/bin"
 case "$*" in
@@ -519,6 +525,51 @@ def test_a_relative_script_path_ignores_cdpath(kit, tmp_path):
                   script=f"{kit.zipdir.name}/install.sh")
     assert out.returncode == 0, out.stderr
     assert kit.install_call in kit.wait_for_start()
+
+
+@pytest.mark.parametrize("printed,version", [
+    ("uv 0.12.12 (Homebrew 2026-11-02 aarch64-apple-darwin)", "0.12.12"),
+    ("uv 0.7.0", "0.7.0"),
+    ("uv version 0.12.0rc1", "0.12.0rc1"),
+    ("warning: something else\nuv 0.9.2\nuv 0.14.0", "0.9.2"),
+])
+def test_an_old_uv_stops_before_anything_changes(kit, printed, version):
+    # An uv before 0.13 splits the path of the constraints at a space, and a much older one
+    # brings a pre-release of Python 3.14, with which Thalamus and Colliculus do not run.
+    assert kit.run().returncode == 0
+    kit.wait_for_start()
+    kit.forget_calls()
+    (kit.home / "uv_version").write_text(printed + "\n", encoding="utf-8")
+    out = kit.run()
+    assert out.returncode == 1
+    assert out.stderr == (
+        f"install.sh: your uv is too old: {kit.stubs}/uv is version {version}, and 0.13.0 or newer "
+        f'is needed. Nothing was changed. Update it with "{kit.stubs}/uv" self update, or with the '
+        "package manager it came from (e.g. brew upgrade uv), then run this script again\n")
+    # Nothing asked to quit, nothing installed.
+    assert kit.calls() == []
+
+
+@pytest.mark.parametrize("printed,rc", [
+    ("uv 0.13.0", 0), ("uv 0.13.0-alpha.1", 0), ("uv 0.100.2 (x)", 0), ("uv 1.2.0", 0),
+    ("", 0), ("", 3), ("uv", 0), ("uv next", 3), ("uv 0.x", 0), ("uv 0.99999999999999999999.0", 0),
+    ("\udcff", 0),
+])
+def test_a_new_or_unreadable_uv_version_does_not_stop_the_install(kit, printed, rc):
+    (kit.home / "uv_version").write_text(printed + "\n", encoding="utf-8", errors="surrogateescape")
+    (kit.home / "uv_version_rc").write_text(str(rc))
+    out = kit.run()
+    assert out.returncode == 0, out.stderr
+    assert kit.install_call in kit.wait_for_start()
+
+
+def test_uninstall_works_with_an_old_uv(kit):
+    assert kit.run().returncode == 0
+    kit.wait_for_start()
+    (kit.home / "uv_version").write_text("uv 0.7.0\n", encoding="utf-8")
+    out = kit.run("--uninstall")
+    assert out.returncode == 0, out.stderr
+    assert not (kit.bin / "spine-app").exists()
 
 
 def test_missing_uv_that_the_installer_does_not_bring_stops(kit):
