@@ -43,8 +43,8 @@ Without an argument, installs Spine, Thalamus and Colliculus from the wheels nex
 script, or updates them: quits those that run, installs the wheels with uv (fetching uv first if
 it is missing), makes the Start menu entry DrThimble (it opens Spine) and starts Spine once.
 Thalamus and Colliculus run when they are switched on in Spine's settings, or by hand with
-thalamus app --include <spine.toml> and colli app --include <spine.toml>; after that (or once the
-switch has been on), thalamus app and colli app are enough.
+thal app --include <spine.toml> and colli app --include <spine.toml>; after that (or once the
+switch has been on), thal app and colli app are enough.
 
   -Icon day|night  the icon of the Start menu entry: day is the light icon, night the painted
               logo. An app icon does not change with the system's mode, so pick one; an
@@ -438,8 +438,8 @@ function Install-DrThimble([string]$Choice) {
     # requires-python is only a floor, and a range would let uv pick the newest Python on a
     # fresh machine, for which a dependency may have no wheel yet. Thalamus and Colliculus go
     # into environments of their own, with the same Python; no Start menu entry and no start: each
-    # runs when it is switched on in Spine's settings, or by hand (thalamus app --include
-    # <spine.toml> once, then thalamus app; the same with colli). -c: the versions each part locked (Get-Constraints).
+    # runs when it is switched on in Spine's settings, or by hand (thal app --include
+    # <spine.toml> once, then thal app; the same with colli). -c: the versions each part locked (Get-Constraints).
     $savedPreference = $env:UV_PYTHON_PREFERENCE
     $env:UV_PYTHON_PREFERENCE = 'only-managed'
     try {
@@ -467,7 +467,7 @@ function Install-DrThimble([string]$Choice) {
     Say 'starting Spine'
     Start-Process -FilePath $app -WorkingDirectory $bin
 
-    Say "Spine $version, Thalamus $thalamusVersion and Colliculus $colliculusVersion are installed: the commands spine, spine-app, thalamus and colli are in $bin"
+    Say "Spine $version, Thalamus $thalamusVersion and Colliculus $colliculusVersion are installed: the commands spine, spine-app, thal and colli are in $bin"
     Say "shortcut: $lnk (start DrThimble from the Start menu; it opens Spine)"
     if ($iconChoice -eq 'night') {
         Say 'icon: night (the painted logo); install.cmd -Icon day switches to the light one'
@@ -476,7 +476,7 @@ function Install-DrThimble([string]$Choice) {
     }
     Say "your data stay in the instance folder $(Get-InstanceDir)"
     if (-not (Test-OnPath $bin)) {
-        Say "$bin is not on your PATH: to use spine, spine-app, thalamus and colli in a terminal, run `"$uv`" tool update-shell in a Command Prompt and open a new one"
+        Say "$bin is not on your PATH: to use spine, spine-app, thal and colli in a terminal, run `"$uv`" tool update-shell in a Command Prompt and open a new one"
     }
 }
 

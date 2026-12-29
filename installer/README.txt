@@ -16,8 +16,8 @@ It is installed with Spine and runs when you switch on "Start Thalamus with
 Spine" in Spine's settings, page "Data & instance" (then the card "Companion
 apps" on Spine's overview and the entry Thalamus in Spine's sidebar open it),
 or by hand in a terminal with
-thalamus app --include <path of Spine's spine.toml>; after that (or once the
-switch has been on), thalamus app is enough.
+thal app --include <path of Spine's spine.toml>; after that (or once the
+switch has been on), thal app is enough.
 
 Colliculus finds the questions in your chats that are worth talking about; your
 agent asks you. It is installed and switched on in the same way ("Start

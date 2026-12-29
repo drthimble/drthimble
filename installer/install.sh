@@ -33,8 +33,8 @@ Without an argument, installs Spine, Thalamus and Colliculus from the wheels nex
 script, or updates them: quits those that run, installs the wheels with uv (fetching uv first if
 it is missing), makes the shortcut ~/Applications/DrThimble.app (macOS; it opens Spine) and
 starts Spine once. Thalamus and Colliculus run when they are switched on in Spine's settings, or
-by hand with thalamus app --include <spine.toml> and colli app --include <spine.toml>; after that
-(or once the switch has been on), thalamus app and colli app are enough.
+by hand with thal app --include <spine.toml> and colli app --include <spine.toml>; after that
+(or once the switch has been on), thal app and colli app are enough.
 
   --icon day|night  the icon of the shortcut (macOS): day is the light icon, night the painted
                logo. An app icon does not change with the system's mode, so pick one; an
@@ -387,7 +387,7 @@ run_install() {
         make_bundle
     fi
     start_app
-    say "Spine $version, Thalamus $thalamus_version and Colliculus $colliculus_version are installed: the commands spine, spine-app, thalamus and colli are in $bin"
+    say "Spine $version, Thalamus $thalamus_version and Colliculus $colliculus_version are installed: the commands spine, spine-app, thal and colli are in $bin"
     if is_darwin; then
         say "shortcut: $app_bundle (start Dr.Thimble from there, Launchpad or Spotlight; it opens Spine)"
         if [ "$icon" = night ]; then
@@ -401,7 +401,7 @@ run_install() {
     say "your data stay in the instance folder $(instance_dir spine)"
     case ":$PATH:" in
         *":$bin:"*) ;;
-        *) say "$bin is not on your PATH: to use spine, spine-app, thalamus and colli in the Terminal, run \"$uv\" tool update-shell and open a new Terminal window" ;;
+        *) say "$bin is not on your PATH: to use spine, spine-app, thal and colli in the Terminal, run \"$uv\" tool update-shell and open a new Terminal window" ;;
     esac
 }
 

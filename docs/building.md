@@ -84,7 +84,7 @@ folder. The checks that need no uv come first, so that uv does not run while one
   questions.
 - **Wheels:** checked on each wheel as soon as it is built (`uv build`, in its export): Spine's
   must declare the console script `spine`, the gui script `spine-app` and the extra `app`,
-  Thalamus' the console script `thalamus`, Colliculus' the console script `colli` (read from the `entry_points.txt` and `METADATA` in the
+  Thalamus' the console scripts `thal` and `thalamus`, Colliculus' the console script `colli` (read from the `entry_points.txt` and `METADATA` in the
   wheel). The message names what is missing.
 
 Then the script puts the wheels and the constraints into the zip with the files of

@@ -14,8 +14,10 @@ Colliculus. A change to any of them on their side needs a change here:
   pin (`--python '3.14'`, with `UV_PYTHON_PREFERENCE=only-managed`).
 - **uv tools** `drthimble-spine`, `drthimble-thalamus` and `drthimble-colliculus`
   (`uv tool install --force`, `uv tool uninstall`), with the commands `spine`, `spine-app`,
-  `thalamus` and `colli`. `drthimble-thalamus` and `drthimble-colliculus` land beside them, the same
+  `thal` and `colli`. `drthimble-thalamus` and `drthimble-colliculus` land beside them, the same
   programs under the names of their packages (for `uvx`); the installers do not use them.
+- **`thalamus` is the older name of `thal`** (up to Thalamus 2.1) and stays beside it: Spine, Colliculus
+  and the installers call it, since an installation from before has no `thal`. The docs name `thal`.
 - **One bin folder:** all tools land in the same uv tool bin folder (`uv tool dir --bin`). Spine's
   app finds `thalamus` and `colli`, and those find `spine-app`, next to its own program first,
   because a start from the bundle or the Start menu has no PATH with that folder in it.
@@ -27,7 +29,7 @@ Colliculus. A change to any of them on their side needs a change here:
   constraints are exported with it.
 - **Checked by `build_zip.py`** (see [Building the zip](building.md)), so that a change on one side
   stops the build instead of a user's install:
-  - the wheels declare the console scripts `spine`, `thalamus` and `colli`, the gui script
+  - the wheels declare the console scripts `spine`, `thal`, `thalamus` and `colli`, the gui script
     `spine-app` and Spine's extra `app`;
   - Spine's `WIKI_CONNECTION_KEYS` and `HINDSIGHT_CONNECTION_KEYS` (`spine.config`) equal the
     fields of Thalamus' `WikiConnection` and `HindsightConnection`
@@ -95,12 +97,12 @@ Colliculus. A change to any of them on their side needs a change here:
   stop, its instance could not be read, or it runs without its key `secrets/app.secret` and so cannot
   be asked to quit (the installer stops); any other rc means `spine-app`
   itself did not run (the installer stops and names `uv tool uninstall drthimble-spine`).
-- **`thalamus app --quit` and `colli app --quit`:** the same exit codes; a failure does not hold the
+- **`thal app --quit` and `colli app --quit`:** the same exit codes; a failure does not hold the
   installer up, it says so and goes on.
-- **Starting them by hand:** `thalamus app --include <spine.toml>` once, then `thalamus app`; the
+- **Starting them by hand:** `thal app --include <spine.toml>` once, then `thal app`; the
   same with `colli app`. Thalamus adds the file to those it includes; Colliculus reads one Spine, so
   the last `--include` takes the place of the one before.
-- **Spine starts Thalamus and Colliculus** with `thalamus app --include <spine.toml> --no-browser`
+- **Spine starts Thalamus and Colliculus** with `thal app --include <spine.toml> --no-browser`
   and `colli app --include <spine.toml> --no-browser` (the switches **Start Thalamus with Spine**
   and **Start Colliculus with Spine**, `[app] thalamus` and `colliculus`, and their rows in the
   card **Companion apps** on its overview); Spine's side of this is in its `docs/app.md`.

@@ -203,7 +203,7 @@ def _git_only(folder: Path) -> Path:
 # pyproject.toml files do.
 _DECLARED = {"spine": ({"spine": "spine.cli:main"}, {"spine-app": "spine_app.launcher:main"},
                        ["app"]),
-             "thalamus": ({"thalamus": "thalamus.cli:main"}, {}, []),
+             "thalamus": ({"thal": "thalamus.cli:main", "thalamus": "thalamus.cli:main"}, {}, []),
              "colliculus": ({"colli": "colliculus_app.cli:main"}, {}, [])}
 
 
@@ -1396,7 +1396,9 @@ def test_connection_keys_with_the_real_uv(tmp_path, monkeypatch, name, module, s
     ("spine", {"extras": ["web"]}, "the extra app"),
     ("spine", {"console": {}, "gui": {}, "extras": []},
      "the console script spine, the gui script spine-app, the extra app"),
-    ("thalamus", {"console": {"Thalamus": "thalamus.cli:main"}}, "the console script thalamus"),
+    ("thalamus", {"console": {"thalamus": "thalamus.cli:main"}}, "the console script thal"),
+    ("thalamus", {"console": {"thal": "thalamus.cli:main", "Thalamus": "thalamus.cli:main"}},
+     "the console script thalamus"),
     ("colliculus", {"console": {"colliculus": "colliculus_app.cli:main"}}, "the console script colli"),
 ])
 def test_a_wheel_without_what_the_installers_run_stops_before_the_zip(
@@ -1443,7 +1445,8 @@ def test_wheel_lacks_reads_the_dist_info(tmp_path):
     wheel.write_bytes(_wheel_bytes("spine", SPINE_RELEASE))
     assert build_zip.wheel_lacks(wheel, "spine") == []
     # Spine's wheel declares nothing Thalamus' must.
-    assert build_zip.wheel_lacks(wheel, "thalamus") == ["the console script thalamus"]
+    assert build_zip.wheel_lacks(wheel, "thalamus") == [
+        "the console script thal", "the console script thalamus"]
     wheel.write_bytes(_wheel_bytes("spine", SPINE_RELEASE, console={}, gui={}, extras=[]))
     assert build_zip.wheel_lacks(wheel, "spine") == [
         "the console script spine", "the gui script spine-app", "the extra app"]

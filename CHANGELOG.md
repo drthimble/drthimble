@@ -16,6 +16,7 @@ Colliculus it holds (`–`: a zip without Colliculus). Dr.Thimble itself has no 
 - The zip brings a third app, Colliculus, which finds the questions worth talking about in your chats.
   It is installed with Spine and Thalamus and stays off until you switch on **Start Colliculus with
   Spine** in Spine's settings (Data & instance).
+- Thalamus' command is now `thal`; `thalamus` still runs.
 - The installers stop, before anything has changed, when the uv on the computer is older than
   0.13.0, and say how to update it. With an older one the install failed in a folder with a space
   in its name, or Thalamus did not run after it.

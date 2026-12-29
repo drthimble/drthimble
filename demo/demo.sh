@@ -27,7 +27,7 @@ THALAMUS=${THALAMUS:-$HERE/../../thalamus}
 COLLICULUS=${COLLICULUS:-$HERE/../../colliculus}
 
 spine() { (cd "$SPINE" && uv run --frozen --extra app "$@" --config "$DEMO_DIR/spine.toml"); }
-thalamus_app() { (cd "$THALAMUS" && uv run --frozen thalamus app --config "$DEMO_DIR/thalamus/thalamus.toml" "$@"); }
+thalamus_app() { (cd "$THALAMUS" && uv run --frozen thal app --config "$DEMO_DIR/thalamus/thalamus.toml" "$@"); }
 colli_app() { (cd "$COLLICULUS" && uv run --frozen colli app --config "$DEMO_DIR/colliculus/colliculus.toml" "$@"); }
 # A Spine of its own for Colliculus' card "Companion apps", on the invented home wiki.
 colli_spine() { (cd "$SPINE" && uv run --frozen --extra app spine-app --config "$DEMO_DIR/colliculus/spine/spine.toml" "$@"); }
@@ -122,7 +122,7 @@ start)
   SPINE_TOML=${SPINE_TOML:-$DEMO_DIR/spine.toml}
   (cd "$SPINE" && nohup uv run --frozen --extra app spine-app --config "$DEMO_DIR/spine.toml" --no-browser \
     >"$DEMO_DIR/run/spine-app.log" 2>&1 &)
-  (cd "$THALAMUS" && nohup uv run --frozen thalamus app --config "$DEMO_DIR/thalamus/thalamus.toml" --no-browser \
+  (cd "$THALAMUS" && nohup uv run --frozen thal app --config "$DEMO_DIR/thalamus/thalamus.toml" --no-browser \
     >"$DEMO_DIR/run/thalamus-app.log" 2>&1 &)
   for i in $(seq 20); do spine spine-app --url >/dev/null 2>&1 && thalamus_app --url >/dev/null 2>&1 && break; sleep 1; done
   colliculus_start

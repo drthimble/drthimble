@@ -95,7 +95,7 @@ The script first names itself (the full name and the zip's build). It checks for
 [uv](https://docs.astral.sh/uv/) when it is missing (one that is there must be 0.13.0 or newer; with
 an older one the script stops, before anything has changed, and says how to update it:
 `uv self update`, or the package manager it came from), quits a running Spine (`spine-app --quit`),
-Thalamus (`thalamus app --quit`) and Colliculus (`colli app --quit`), installs each wheel into an
+Thalamus (`thal app --quit`) and Colliculus (`colli app --quit`), installs each wheel into an
 environment of its own with a Python 3.14 that uv fetches and manages itself (it never uses a Python
 the machine has installed) and exactly the package versions in its constraints file (every install
 of one zip gets the same packages), makes the shortcut **Dr.Thimble** and starts Spine. From then
@@ -116,12 +116,12 @@ Windows from the icon folder), and the script's last lines name the icon and how
 
 Thalamus gets no shortcut and does not start: it runs when the switch **Start Thalamus with Spine**
 is on (Spine's settings page **Data & instance**), or by hand with
-`thalamus app --include <spine.toml>` (the path of `spine.toml` is on the card **Instance** of that
-page); after that (or once the switch has been on), `thalamus app` is enough. The same holds for
+`thal app --include <spine.toml>` (the path of `spine.toml` is on the card **Instance** of that
+page); after that (or once the switch has been on), `thal app` is enough. The same holds for
 Colliculus: the switch **Start Colliculus with Spine**, or `colli app --include <spine.toml>`. A
 Thalamus or Colliculus that does not quit does not stop the script; it says so and goes on. A Spine
 that does not quit stops it, before anything has changed. The commands `spine`, `spine-app`,
-`thalamus` and `colli` land in uv's folder for tools; when that folder is not on your `PATH`, the
+`thal` and `colli` land in uv's folder for tools; when that folder is not on your `PATH`, the
 script says how to add it.
 
 - **Update:** extract the new zip and run its script the same way. It quits Spine (a run that is
