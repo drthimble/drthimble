@@ -1,7 +1,7 @@
 # Versions
 
-Dr.Thimble itself has no version. Spine and Thalamus each count their own **release**, and every
-zip gets a **build number**.
+Dr.Thimble itself has no version. Spine, Thalamus and Colliculus each count their own **release**,
+and every zip gets a **build number**.
 
 - **Release** of a part: major.feature.bugfix (`2.1.3`), in `version` of the part's own
   `pyproject.toml`. Pre-releases are written the way Python (PEP 440) writes them, as `rc`, `b`
@@ -24,7 +24,7 @@ shared files. A fix in Spine raises only Spine's release; the next zip brings it
 Thalamus as before. A published zip is named after its build (the tag `build-<build>` in this
 repository), and its entry in `CHANGELOG.md` names the releases it holds.
 
-The build is stamped into both wheels as a local version (`2.0.0rc1+26k26p07`). Spine and
-Thalamus show their release under their name; Spine shows the build as well, on the card
+The build is stamped into the wheels as a local version (`2.0.0rc1+26k26p07`). Spine, Thalamus
+and Colliculus show their release under their name; Spine shows the build as well, on the card
 **Instance** of its settings page **Data & instance**. The zip names the build in its file name,
 in `README.txt`, in the installer's first line and as the version of the macOS shortcut.

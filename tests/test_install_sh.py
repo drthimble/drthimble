@@ -1,6 +1,6 @@
 # tests/test_install_sh.py
-"""installer/install.sh against stubs: uv, git, curl, open, spine-app and thalamus are small sh
-scripts that append their call to $HOME/calls.log. HOME is a tmp folder, PATH holds the stubs and the
+"""installer/install.sh against stubs: uv, git, curl, open, spine-app, thalamus and colli are small
+sh scripts that append their call to $HOME/calls.log. HOME is a tmp folder, PATH holds the stubs and the
 system folders only, and the environment is otherwise empty, so no run touches the real profile
 (the open stub keeps LaunchServices out of it)."""
 import plistlib
@@ -20,13 +20,16 @@ SCRIPT = ROOT / "installer" / "install.sh"
 ICNS = ROOT / "installer" / "drthimble.icns"
 NIGHT_ICNS = ROOT / "installer" / "drthimble-night.icns"
 # The build number of the zip, which build_zip.py fills into the script (the kit does the
-# same) and stamps into both wheels as their local version.
+# same) and stamps into the wheels as their local version.
 BUILD = "26k26p07"
 WHEEL = f"drthimble_spine-2.0.0rc1+{BUILD}-py3-none-any.whl"
 THALAMUS_WHEEL = f"drthimble_thalamus-2.1.0+{BUILD}-py3-none-any.whl"
-CONSTRAINTS = ["spine-constraints.txt", "thalamus-constraints.txt"]
+COLLICULUS_WHEEL = f"drthimble_colliculus-0.1.0+{BUILD}-py3-none-any.whl"
+CONSTRAINTS = ["spine-constraints.txt", "thalamus-constraints.txt", "colliculus-constraints.txt"]
+# The companion apps: (title, command, wheel).
+COMPANIONS = [("Thalamus", "thalamus", THALAMUS_WHEEL), ("Colliculus", "colli", COLLICULUS_WHEEL)]
 FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
-# The one minor version both installs pin; build_zip.py checks its value against both projects.
+# The one minor version every install pins; build_zip.py checks its value against the projects.
 INSTALLER_PYTHON = re.search(r"--python '([^']*)'", SCRIPT.read_text(encoding="utf-8")).group(1)
 # Windows has install.ps1 (test_install_windows.py).
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="install.sh is for macOS and Linux")
@@ -64,10 +67,10 @@ class Kit:
         return (f"uv tool install --force --python {INSTALLER_PYTHON} "
                 f"-c {self.zipdir / 'spine-constraints.txt'} {self.wheel}[app]")
 
-    @property
-    def thalamus_install_call(self) -> str:
+    def companion_install_call(self, title: str) -> str:
+        wheel = {title: wheel for title, _, wheel in COMPANIONS}[title]
         return (f"uv tool install --force --python {INSTALLER_PYTHON} "
-                f"-c {self.zipdir / 'thalamus-constraints.txt'} {self.zipdir / THALAMUS_WHEEL}")
+                f"-c {self.zipdir / f'{title.lower()}-constraints.txt'} {self.zipdir / wheel}")
 
     def run(self, *args: str, env: dict[str, str] | None = None, cwd: Path | None = None,
             script: str | None = None) -> subprocess.CompletedProcess:
@@ -110,22 +113,31 @@ def kit(tmp_path) -> Kit:
         SCRIPT.read_bytes().replace(b"{build}", BUILD.encode("ascii")))
     shutil.copy(ICNS, zipdir / "drthimble.icns")
     shutil.copy(NIGHT_ICNS, zipdir / "drthimble-night.icns")
-    (zipdir / WHEEL).write_bytes(b"")
-    (zipdir / THALAMUS_WHEEL).write_bytes(b"")
-    for name in CONSTRAINTS:
+    for name in (WHEEL, THALAMUS_WHEEL, COLLICULUS_WHEEL, *CONSTRAINTS):
         (zipdir / name).write_bytes(b"")
 
     _write_stub(templates / "spine-app", """\
 printf '%s\\n' "spine-app${*:+ $*}" >> "$HOME/calls.log"
 if [ -f "$HOME/quit_rc" ]; then exit "$(cat "$HOME/quit_rc")"; fi
 """)
-    _write_stub(templates / "thalamus", """\
-printf '%s\\n' "thalamus${*:+ $*}" >> "$HOME/calls.log"
-if [ -f "$HOME/thalamus_quit_rc" ]; then exit "$(cat "$HOME/thalamus_quit_rc")"; fi
+    for _, command, _ in COMPANIONS:
+        _write_stub(templates / command, f"""\
+printf '%s\\n' "{command}${{*:+ $*}}" >> "$HOME/calls.log"
+if [ -f "$HOME/{command}_quit_rc" ]; then exit "$(cat "$HOME/{command}_quit_rc")"; fi
 """)
+    # uv --version changes nothing and is not logged; $HOME/uv_version holds another answer.
     _write_stub(templates / "uv", f"""\
+if [ "$*" = --version ]; then
+  if [ -f "$HOME/uv_version" ]; then cat "$HOME/uv_version"; else echo "uv 0.14.0 (stub)"; fi
+  if [ -f "$HOME/uv_version_rc" ]; then exit "$(cat "$HOME/uv_version_rc")"; fi
+  exit 0
+fi
 printf '%s\\n' "uv $*" >> "$HOME/calls.log"
 bin="$HOME/.local/bin"
+# $HOME/install_fails names the part whose install fails.
+case "$*" in
+  "tool install "*"/drthimble_$(cat "$HOME/install_fails" 2>/dev/null)-"*) echo "error: no network" >&2; exit 2 ;;
+esac
 case "$*" in
   "tool dir --bin")
     if [ -f "$HOME/bin_dir" ]; then cat "$HOME/bin_dir"; else printf '%s\\n' "$bin"; fi ;;
@@ -133,6 +145,10 @@ case "$*" in
     printf '%s\\n' "uv python preference: ${{UV_PYTHON_PREFERENCE-unset}}" >> "$HOME/calls.log"
     mkdir -p "$bin"
     cp '{templates}/thalamus' "$bin/thalamus" ;;
+  "tool install --force --python "*/drthimble_colliculus-*-py3-none-any.whl)
+    printf '%s\\n' "uv python preference: ${{UV_PYTHON_PREFERENCE-unset}}" >> "$HOME/calls.log"
+    mkdir -p "$bin"
+    cp '{templates}/colli' "$bin/colli" ;;
   "tool install --force --python "*)
     printf '%s\\n' "uv python preference: ${{UV_PYTHON_PREFERENCE-unset}}" >> "$HOME/calls.log"
     mkdir -p "$bin"
@@ -140,9 +156,11 @@ case "$*" in
   "tool list")
     if [ -f "$HOME/list_rc" ]; then exit "$(cat "$HOME/list_rc")"; fi
     if [ -e "$bin/spine-app" ]; then printf 'drthimble-spine v0.1.0\\n- spine\\n- spine-app\\n'; fi
-    if [ -e "$bin/thalamus" ]; then printf 'drthimble-thalamus v0.1.0\\n- thalamus\\n'; fi ;;
+    if [ -e "$bin/thalamus" ]; then printf 'drthimble-thalamus v0.1.0\\n- thalamus\\n'; fi
+    if [ -e "$bin/colli" ]; then printf 'drthimble-colliculus v0.1.0\\n- colli\\n'; fi ;;
   "tool uninstall drthimble-spine") rm -f "$bin/spine-app" ;;
   "tool uninstall drthimble-thalamus") rm -f "$bin/thalamus" ;;
+  "tool uninstall drthimble-colliculus") rm -f "$bin/colli" ;;
   *) echo "uv stub: unexpected call: $*" >&2; exit 99 ;;
 esac
 """)
@@ -182,9 +200,36 @@ def test_install_runs_the_steps_in_order(kit):
     assert str(kit.bin) in out.stdout
 
 
-def test_both_installs_pin_one_python():
+@pytest.mark.parametrize("part", ["spine", "thalamus", "colliculus"])
+def test_a_failed_install_says_what_to_do(kit, part):
+    (kit.home / "install_fails").write_text(part)
+    out = kit.run()
+    assert out.returncode == 1
+    wheel = {"spine": WHEEL, "thalamus": THALAMUS_WHEEL, "colliculus": COLLICULUS_WHEEL}[part]
+    # uv's own reason first.
+    assert out.stderr == (
+        "error: no network\n"
+        f"install.sh: uv could not install {kit.zipdir / wheel}; its reason is above. Run this script "
+        "again once that is solved: it installs all three anew, your data stay. If it keeps failing, "
+        f'remove the installation with "{kit.stubs}/uv" tool uninstall drthimble-{part} and run this '
+        "script again\n")
+    # Stopped there: nothing is started, and it does not say it is installed.
+    calls = kit.calls()
+    assert "spine-app" not in calls
+    assert sum(c.startswith("uv tool install") for c in calls) == (
+        1 + ["spine", "thalamus", "colliculus"].index(part))
+    assert "are installed" not in out.stdout
+    # Run again, it repairs the installation.
+    (kit.home / "install_fails").unlink()
+    out = kit.run()
+    assert out.returncode == 0, out.stderr
+    kit.wait_for_start()
+    assert all((kit.bin / command).exists() for command in ("spine-app", "thalamus", "colli"))
+
+
+def test_every_install_pins_one_python():
     # One exact minor version, quoted: a range would let uv pick a newer Python than the suite is
-    # tested on. Thalamus gets the same one (build_zip.py checks the value and that all agree).
+    # tested on. The companion apps get the same one (build_zip.py checks the value and that all agree).
     text = SCRIPT.read_text(encoding="utf-8")
     assert len(re.findall(r"--python '[^']*'", text)) == 2
     assert text.count("UV_PYTHON_PREFERENCE=only-managed ") == 2
@@ -206,21 +251,24 @@ def test_install_greets_with_the_full_name(kit, args):
         f"install.sh: {FULL_NAME} (Dr.Thimble build {BUILD})")
 
 
-def test_install_installs_thalamus_after_spine(kit):
+def test_install_installs_the_companions_after_spine(kit):
     out = kit.run()
     assert out.returncode == 0, out.stderr
     # The releases only: the greeting names the build, the wheels carry it as +<build>.
-    assert "install.sh: installing Spine 2.0.0rc1 with uv" in out.stdout.splitlines()
-    assert "install.sh: installing Thalamus 2.1.0 with uv" in out.stdout.splitlines()
-    assert "Spine 2.0.0rc1 and Thalamus 2.1.0 are installed" in out.stdout
+    for part in ("Spine 2.0.0rc1", "Thalamus 2.1.0", "Colliculus 0.1.0"):
+        assert f"install.sh: installing {part} with uv" in out.stdout.splitlines()
+    assert "Spine 2.0.0rc1, Thalamus 2.1.0 and Colliculus 0.1.0 are installed" in out.stdout
     assert f"+{BUILD}" not in out.stdout
     calls = kit.wait_for_start()
-    spine, thalamus = kit.install_call, kit.thalamus_install_call
-    assert calls.index(spine) < calls.index(thalamus) < calls.index("spine-app")
-    assert calls[calls.index(thalamus) + 1] == "uv python preference: only-managed"
-    assert (kit.bin / "thalamus").exists()
-    # There was no thalamus yet, so nothing to quit; and it is never started.
-    assert not any(c.startswith("thalamus") for c in calls), calls
+    thalamus, colliculus = map(kit.companion_install_call, ("Thalamus", "Colliculus"))
+    assert (calls.index(kit.install_call) < calls.index(thalamus) < calls.index(colliculus)
+            < calls.index("spine-app"))
+    for call in (thalamus, colliculus):
+        assert calls[calls.index(call) + 1] == "uv python preference: only-managed"
+    for _, command, _ in COMPANIONS:
+        assert (kit.bin / command).exists()
+        # There was none yet, so nothing to quit; and it is never started.
+        assert not any(c.startswith(command) for c in calls), calls
 
 
 @darwin_only
@@ -374,35 +422,52 @@ def test_update_quits_the_running_app_first(kit):
     assert calls.index("spine-app --quit") < calls.index(install) < calls.index("spine-app")
 
 
-def test_update_quits_thalamus_first(kit):
+def test_update_quits_the_companions_first(kit):
     assert kit.run().returncode == 0
     kit.wait_for_start()
     kit.forget_calls()
     out = kit.run()
     assert out.returncode == 0, out.stderr
     calls = kit.wait_for_start()
-    quit_thalamus = "thalamus app --quit"
-    assert calls.index("spine-app --quit") < calls.index(quit_thalamus) < calls.index(
-        kit.install_call) < calls.index(kit.thalamus_install_call)
-    assert [c for c in calls if c.startswith("thalamus")] == [quit_thalamus]
+    assert (calls.index("spine-app --quit") < calls.index("thalamus app --quit")
+            < calls.index("colli app --quit") < calls.index(kit.install_call))
+    # Quit, never started.
+    assert [c for c in calls if c.startswith(("thalamus", "colli"))] == [
+        "thalamus app --quit", "colli app --quit"]
 
 
+def test_update_from_a_build_without_colliculus(kit):
+    # The zips before had Spine and Thalamus only: nothing to quit, and it is installed.
+    assert kit.run().returncode == 0
+    kit.wait_for_start()
+    (kit.bin / "colli").unlink()
+    kit.forget_calls()
+    out = kit.run()
+    assert out.returncode == 0, out.stderr
+    calls = kit.wait_for_start()
+    assert "thalamus app --quit" in calls and "colli app --quit" not in calls
+    assert kit.companion_install_call("Colliculus") in calls
+    assert (kit.bin / "colli").exists()
+
+
+@pytest.mark.parametrize("title,command", [(title, command) for title, command, _ in COMPANIONS])
 @pytest.mark.parametrize("args", [(), ("--uninstall",)])
-def test_failing_thalamus_quit_does_not_stop_the_install(kit, args):
-    # Neither an update nor an uninstall waits on Thalamus: it says so and goes on.
+def test_a_companion_that_does_not_quit_does_not_stop_the_install(kit, args, title, command):
+    # Neither an update nor an uninstall waits on it: the script says so and goes on.
     assert kit.run().returncode == 0
     kit.wait_for_start()
     kit.forget_calls()
-    (kit.home / "thalamus_quit_rc").write_text("1")
+    (kit.home / f"{command}_quit_rc").write_text("1")
     out = kit.run(*args)
     assert out.returncode == 0, out.stderr
     if args:
         calls = kit.calls()
-        assert calls.index("thalamus app --quit") < calls.index("uv tool uninstall drthimble-thalamus")
+        after = f"uv tool uninstall drthimble-{title.lower()}"
     else:
         calls = kit.wait_for_start()
-        assert calls.index("thalamus app --quit") < calls.index(kit.thalamus_install_call)
-    assert "thalamus app --quit: rc 1" in out.stdout
+        after = kit.companion_install_call(title)
+    assert calls.index(f"{command} app --quit") < calls.index(after)
+    assert f"{title} did not stop ({command} app --quit: rc 1); going on" in out.stdout
 
 
 QUIT_RC2 = ("install.sh: Spine did not stop, or its instance folder could not be read "
@@ -493,6 +558,51 @@ def test_a_relative_script_path_ignores_cdpath(kit, tmp_path):
     assert kit.install_call in kit.wait_for_start()
 
 
+@pytest.mark.parametrize("printed,version", [
+    ("uv 0.12.12 (Homebrew 2026-11-02 aarch64-apple-darwin)", "0.12.12"),
+    ("uv 0.7.0", "0.7.0"),
+    ("uv version 0.12.0rc1", "0.12.0rc1"),
+    ("warning: something else\nuv 0.9.2\nuv 0.14.0", "0.9.2"),
+])
+def test_an_old_uv_stops_before_anything_changes(kit, printed, version):
+    # An uv before 0.13 splits the path of the constraints at a space, and a much older one
+    # brings a pre-release of Python 3.14, with which Thalamus and Colliculus do not run.
+    assert kit.run().returncode == 0
+    kit.wait_for_start()
+    kit.forget_calls()
+    (kit.home / "uv_version").write_text(printed + "\n", encoding="utf-8")
+    out = kit.run()
+    assert out.returncode == 1
+    assert out.stderr == (
+        f"install.sh: your uv is too old: {kit.stubs}/uv is version {version}, and 0.13.0 or newer "
+        f'is needed. Nothing was changed. Update it with "{kit.stubs}/uv" self update, or with the '
+        "package manager it came from (e.g. brew upgrade uv), then run this script again\n")
+    # Nothing asked to quit, nothing installed.
+    assert kit.calls() == []
+
+
+@pytest.mark.parametrize("printed,rc", [
+    ("uv 0.13.0", 0), ("uv 0.13.0-alpha.1", 0), ("uv 0.100.2 (x)", 0), ("uv 1.2.0", 0),
+    ("", 0), ("", 3), ("uv", 0), ("uv next", 3), ("uv 0.x", 0), ("uv 0.99999999999999999999.0", 0),
+    ("\udcff", 0),
+])
+def test_a_new_or_unreadable_uv_version_does_not_stop_the_install(kit, printed, rc):
+    (kit.home / "uv_version").write_text(printed + "\n", encoding="utf-8", errors="surrogateescape")
+    (kit.home / "uv_version_rc").write_text(str(rc))
+    out = kit.run()
+    assert out.returncode == 0, out.stderr
+    assert kit.install_call in kit.wait_for_start()
+
+
+def test_uninstall_works_with_an_old_uv(kit):
+    assert kit.run().returncode == 0
+    kit.wait_for_start()
+    (kit.home / "uv_version").write_text("uv 0.7.0\n", encoding="utf-8")
+    out = kit.run("--uninstall")
+    assert out.returncode == 0, out.stderr
+    assert not (kit.bin / "spine-app").exists()
+
+
 def test_missing_uv_that_the_installer_does_not_bring_stops(kit):
     kit.without_uv()
     _write_stub(kit.stubs / "curl", 'printf \'%s\\n\' "curl $*" >> "$HOME/calls.log"\nexit 7\n')
@@ -514,14 +624,17 @@ def test_wheel_count_must_be_one(kit, wheels):
     assert kit.calls() == []
 
 
-@pytest.mark.parametrize("wheels", [[], [THALAMUS_WHEEL, "drthimble_thalamus-0.2.0-py3-none-any.whl"]])
-def test_thalamus_wheel_count(kit, wheels):
-    (kit.zipdir / THALAMUS_WHEEL).unlink()
-    for name in wheels:
-        (kit.zipdir / name).write_bytes(b"")
+@pytest.mark.parametrize("part,wheel", [("thalamus", THALAMUS_WHEEL),
+                                        ("colliculus", COLLICULUS_WHEEL)])
+@pytest.mark.parametrize("count", [0, 2])
+def test_companion_wheel_count(kit, part, wheel, count):
+    if count:
+        (kit.zipdir / f"drthimble_{part}-0.2.0-py3-none-any.whl").write_bytes(b"")
+    else:
+        (kit.zipdir / wheel).unlink()
     out = kit.run()
     assert out.returncode == 1
-    assert out.stderr == (f"install.sh: found {len(wheels)} wheels (drthimble_thalamus-*-py3-none-any.whl) "
+    assert out.stderr == (f"install.sh: found {count} wheels (drthimble_{part}-*-py3-none-any.whl) "
                           f"in {kit.zipdir}, expected exactly one\n")
     assert kit.calls() == []
 
@@ -549,7 +662,7 @@ def test_unknown_argument_is_an_error(kit):
 def test_help_prints_the_usage(kit):
     out = kit.run("--help")
     assert out.returncode == 0
-    assert out.stdout.splitlines()[0] == f"Dr.Thimble build {BUILD}: installs Spine and Thalamus."
+    assert out.stdout.splitlines()[0] == f"Dr.Thimble build {BUILD}: installs Spine, Thalamus and Colliculus."
     assert "--uninstall" in out.stdout
     assert "--icon day|night" in out.stdout
     assert kit.calls() == []
@@ -561,7 +674,6 @@ def test_uninstall_removes_the_drthimble_bundle(kit):
     instance = kit.home / "Library" / "Application Support" / "spine"
     instance.mkdir(parents=True)
     (instance / "spine.toml").write_text("")
-    thalamus_instance = instance.parent / "thalamus"
     kit.forget_calls()
     out = kit.run("--uninstall")
     assert out.returncode == 0, out.stderr
@@ -571,34 +683,37 @@ def test_uninstall_removes_the_drthimble_bundle(kit):
     assert not kit.bundle.exists()
     assert (instance / "spine.toml").exists()
     if sys.platform == "darwin":
-        assert str(instance) in out.stdout
-        assert str(thalamus_instance) in out.stdout
+        for part in ("spine", "thalamus", "colliculus"):
+            assert str(instance.parent / part) in out.stdout
 
 
-def test_uninstall_removes_thalamus(kit):
+def test_uninstall_removes_the_companions(kit):
     assert kit.run().returncode == 0
     kit.wait_for_start()
     kit.forget_calls()
     out = kit.run("--uninstall")
     assert out.returncode == 0, out.stderr
     calls = kit.calls()
-    assert calls.index("spine-app --quit") < calls.index("thalamus app --quit") < calls.index(
-        "uv tool uninstall drthimble-thalamus")
-    assert not (kit.bin / "thalamus").exists()
-    assert "removed Thalamus" in out.stdout
+    for title, command, _ in COMPANIONS:
+        assert (calls.index("spine-app --quit") < calls.index(f"{command} app --quit")
+                < calls.index(f"uv tool uninstall drthimble-{title.lower()}"))
+        assert not (kit.bin / command).exists()
+        assert f"removed {title}" in out.stdout
 
 
-def test_uninstall_without_thalamus_leaves_it_alone(kit):
-    # A Spine installed before Thalamus came along: nothing to quit or remove.
+@pytest.mark.parametrize("title,command", [(title, command) for title, command, _ in COMPANIONS])
+def test_uninstall_without_a_companion_leaves_it_alone(kit, title, command):
+    # An install from before it came along: nothing to quit or remove.
     assert kit.run().returncode == 0
     kit.wait_for_start()
-    (kit.bin / "thalamus").unlink()
+    (kit.bin / command).unlink()
     kit.forget_calls()
     out = kit.run("--uninstall")
     assert out.returncode == 0, out.stderr
     calls = kit.calls()
     assert "uv tool uninstall drthimble-spine" in calls
-    assert not any("thalamus" in c for c in calls), calls
+    assert not any(command in c or title.lower() in c for c in calls), calls
+    assert f"removed {title}" not in out.stdout
 
 
 @pytest.mark.parametrize("rc", [2, 1])

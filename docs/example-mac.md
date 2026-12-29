@@ -15,7 +15,9 @@ memory.
 | Thalamus' ranking of the hits | llama.cpp | [bge-reranker-v2-m3](https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF), `Q8_0` | 8082 | under 1 GB |
 | Memory banks (optional) | [Hindsight](https://github.com/hindsightai/hindsight) in a container | uses the three above | 8888 | 3 GB reserved |
 
-Take it step by step: the LLM alone is all Spine needs for its wikis. The embedding server and the
+Take it step by step: the LLM alone is all Spine needs for its wikis, and Colliculus asks the same
+one for its questions (its first search over a long history takes a while:
+[what it costs](https://github.com/drthimble/colliculus/blob/main/docs/how-it-works.md#what-it-costs)). The embedding server and the
 reranker add Thalamus' search by meaning, Hindsight the memory banks.
 
 ## 1. The programs and a key
@@ -94,7 +96,6 @@ reranking, then press **Check**. In `thalamus.toml`:
 embed_url  = "http://127.0.0.1:8081/v1/embeddings"
 rerank_url = "http://127.0.0.1:8082/v1/rerank"
 rerank_token_file = "secrets/reranker_token"   # the key from ~/models/api-key
-batch_size = 32
 max_concurrent = 2
 
 [search_all]

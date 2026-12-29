@@ -1,24 +1,32 @@
 """Record a tour of the demo as a GIF, and its scenes as still pictures with a page that shows them.
 
-Usage: record.py TOUR APP_URL WIKIS OUT.gif (demo.sh record calls it), where TOUR is one of
+Usage: record.py TOUR APP_URL DEMO_DIR OUT.gif (demo.sh record calls it), where TOUR is one of
   memory    Spine: from a chat to the memory. Clicks "Approve" and "Yes" for real, so the demo has
             to be set up anew before the next recording. The wiki pages are Markdown files; they
             are shown as a forge would show them, as plain HTML.
   settings  Spine: what can be set. Saves nothing.
   thalamus  Thalamus: sources, trust, rights, a client's token (thrown away with the demo).
+  colliculus  Colliculus: its questions, and what a talk with an agent leaves. The talk itself is
+            drawn (talk()), no client is shown; its answer goes to the app through /mcp for real,
+            so Colliculus has to be started anew before the next recording.
 Next to OUT.gif it writes the folder OUT/ (01.png, 02.png, ...) and OUT.md, the same tour step by
 step: nobody can stop a GIF to look closer. The three belong together (demo.sh copy).
 Needs Google Chrome, driven by playwright, and ffmpeg."""
 
+import asyncio
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import markdown
+from fastmcp import Client
 from playwright.sync_api import sync_playwright
 
 WIDTH, HEIGHT = 1200, 750
@@ -48,6 +56,14 @@ main{max-width:860px;margin:26px auto 90px;padding:0 28px} a{color:#0b7a5c}
 code{background:#f3f3f5;padding:1px 5px;border-radius:5px} h1{font-size:30px} h2{font-size:21px}
 </style><main><div class="path">%s</div>%s</main>"""
 
+TALK = """<!doctype html><meta charset="utf-8"><style>
+body{font:18px/1.5 -apple-system,Segoe UI,sans-serif;color:#1c1c1e;margin:0;background:#f6f6f7}
+main{max-width:800px;margin:34px auto 90px;display:flex;flex-direction:column;gap:14px}
+p{margin:0;padding:13px 18px;border-radius:16px;max-width:78%%;background:#fff;border:1px solid #e3e3e6}
+p.you{align-self:flex-end;background:#dcefe8;border-color:#c5e2d7}
+p.look{background:none;border:0;padding:0 18px;color:#6b6b70;font-size:15px}
+</style><main>%s</main>"""
+
 
 class Tour:
     def __init__(self, page, folder: Path):
@@ -55,8 +71,11 @@ class Tour:
         self.shots: list[tuple[Path, float]] = []
         self.scenes: dict[str, Path] = {}  # caption -> its last still
         self.x, self.y, self.text = WIDTH * 0.6, HEIGHT * 0.6, ""
+        self.secrets: list[str] = []  # what no picture may show
 
     def shot(self, seconds: float) -> None:
+        shown = self.page.content().casefold()
+        assert not any(secret.casefold() in shown for secret in self.secrets), "the page shows the language model"
         self.page.evaluate(OVERLAY, [self.text, self.x, self.y])
         path = self.folder / f"{len(self.shots):04d}.png"
         self.page.screenshot(path=path)
@@ -121,6 +140,10 @@ class Tour:
         self.page.set_content(PAGE % (f"{wiki.name} / {path.relative_to(wiki)}",
                                       markdown.markdown(body, extensions=["tables", "sane_lists"])))
 
+    def talk(self, lines: list[tuple[str, str]]) -> None:
+        """A talk with an agent, drawn: (who, text) with who "you", "agent" or "look"."""
+        self.page.set_content(TALK % "".join(f'<p class="{who}">{text}</p>' for who, text in lines))
+
     def write(self, out: Path) -> None:
         listing = self.folder / "list.txt"
         rows = [f"file '{path}'\nduration {seconds}" for path, seconds in self.shots]
@@ -148,8 +171,8 @@ class Tour:
         out.with_suffix(".md").write_text("\n".join(page), encoding="utf-8")
 
 
-def memory(tour: Tour, base: str, wikis: Path) -> None:
-    page = tour.page
+def memory(tour: Tour, base: str, demo: Path) -> None:
+    page, wikis = tour.page, demo / "wikis"
     tour.say("Your AI chats from every tool, collected in one place", 3)
 
     tour.go(f"{base}/approvals", "You decide which chats a shared wiki gets", 2.5)
@@ -183,7 +206,7 @@ def memory(tour: Tour, base: str, wikis: Path) -> None:
     tour.say("And every topic gets a wiki page of its own, with its sources", 4)
 
 
-def settings(tour: Tour, base: str, wikis: Path) -> None:
+def settings(tour: Tour, base: str, demo: Path) -> None:
     page = tour.page
     tour.go(f"{base}/settings/sources", "Sources: where your chats come from", 1.5)
     tour.unfold(tour.card("Sources"))
@@ -215,7 +238,7 @@ def settings(tour: Tour, base: str, wikis: Path) -> None:
     tour.shot(3)
 
 
-def thalamus(tour: Tour, base: str, wikis: Path) -> None:
+def thalamus(tour: Tour, base: str, demo: Path) -> None:
     page = tour.page
     tour.go(f"{base}/overview", "Thalamus: one endpoint for all your AI agents", 3)
 
@@ -239,12 +262,67 @@ def thalamus(tour: Tour, base: str, wikis: Path) -> None:
     tour.say("Copy the command, and Claude Code is connected", 4)
 
 
+def answer(base: str, demo: Path, id: str, result: str, followups: list[str]) -> None:
+    """Say what came out of the talk as an agent does, through /mcp."""
+    token = (demo / "colliculus" / "secrets" / "mcp.token").read_text(encoding="utf-8").strip()
+
+    async def call() -> None:
+        async with Client(f"{base}/mcp", auth=token) as client:
+            done = await client.call_tool("answer_question", {"id": id, "result": result, "followups": followups})
+            assert done.data["ok"], done.data
+
+    with ThreadPoolExecutor(1) as other:  # playwright holds the event loop of this thread
+        other.submit(asyncio.run, call()).result()
+
+
+def colliculus(tour: Tour, base: str, demo: Path) -> None:
+    page = tour.page
+    enrich = tomllib.loads((demo / "colliculus" / "spine" / "spine.toml").read_text(encoding="utf-8"))["enrich"]
+    tour.secrets = [enrich["model"], urlsplit(enrich["base_url"]).hostname]
+    page.wait_for_timeout(1500)  # the row of Spine loads on its own
+    tour.say("Colliculus finds the questions worth asking in your own AI chats", 3)
+
+    tour.go(f"{base}/questions", "Some come up again and again, others were left lying", 3)
+    first = page.locator("article.question").first
+    tour.unfold(first.locator("details > summary").first)
+    tour.say("Each one knows the chats it comes from", 2.5)
+    first.locator("details > summary").first.click()
+
+    laptop = page.locator("article.question", has_text="Choose a laptop for photo editing").first
+    id = laptop.get_attribute("data-question")
+    tour.text = "Pick one, and take it to your agent"
+    tour.click(laptop.get_by_role("button", name="Talk about it"))
+    tour.shot(2)
+
+    talk = [("you", f"Let us talk about question {id} from Colliculus."),
+            ("look", "searches your notes"),
+            ("agent", ("Ten weeks ago you compared laptops for Lightroom, up to 1500 euros, and left it open. "
+                       "Your notes name no purchase since. Where does it stand?"))]
+    tour.talk(talk)
+    tour.x, tour.y = WIDTH - 40, HEIGHT - 120
+    tour.say("Your agent looks into your notes first, then asks you", 4)
+    tour.talk([*talk, ("you", "The wish has passed. I edit on the tablet now, and that is good enough."),
+               ("agent", "Then I settle it. One thing stayed open: are the photos on the tablet in your backup?")])
+    tour.say("You answer in the talk, never in a form", 4)
+    answer(base, demo, id, "The wish has passed: photos are edited on the tablet now, and that is good enough.",
+           ["Are the photos on your tablet part of your backup?"])
+
+    tour.go(f"{base}/done", "What came out is kept, and may lead to a new question", 4)
+    tour.go(f"{base}/taste", "Say what you like to be asked, and what never again", 3)
+
+    tour.go(f"{base}/connect", "Access: connect the agent you already use", 1.5)
+    tour.click(page.get_by_role("button", name="Show token and snippets"))
+    tour.unfold(tour.card("Claude Code"))
+    tour.say("Copy the command, and Claude Code can ask you", 4)
+
+
 TOURS = {"memory": (memory, "A tour of Spine's app"),
          "settings": (settings, "A tour of Spine's settings"),
-         "thalamus": (thalamus, "A tour of Thalamus' app")}
+         "thalamus": (thalamus, "A tour of Thalamus' app"),
+         "colliculus": (colliculus, "A tour of Colliculus' app")}
 
 
-def main(name: str, url: str, wikis: Path, out: Path) -> None:
+def main(name: str, url: str, demo: Path, out: Path) -> None:
     with sync_playwright() as play, tempfile.TemporaryDirectory() as folder:
         browser = play.chromium.launch(channel="chrome")
         page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT}, color_scheme="light",
@@ -253,7 +331,7 @@ def main(name: str, url: str, wikis: Path, out: Path) -> None:
         page.goto(url, wait_until="networkidle")
         tour = Tour(page, Path(folder))
         run, title = TOURS[name]
-        run(tour, url.split("/start")[0], wikis)
+        run(tour, url.split("/start")[0], demo)
         browser.close()
         tour.write(out)
         tour.write_stills(out, title)

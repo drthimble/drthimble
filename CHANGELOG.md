@@ -1,15 +1,25 @@
 # Changelog
 
-Each published zip of Dr.Thimble, by its build, with the releases of Spine and Thalamus it
-holds. Dr.Thimble itself has no version (see [Versions](docs/versions.md)); a zip is tagged
-`build-<build>` in this repository.
+Each published zip of Dr.Thimble, by its build, with the releases of Spine, Thalamus and
+Colliculus it holds (`–`: a zip without Colliculus). Dr.Thimble itself has no version (see
+[Versions](docs/versions.md)); a zip is tagged `build-<build>` in this repository.
 
-| Build | Spine | Thalamus | Notes |
-|---|---|---|---|
-| 26l25n16 | 2.2.0 | 2.1.0 | Reads claude.ai's official export again when a chat has an attached file or an image; one Claude source takes every file of claude.ai, from any account. See Spine's changelog. |
-| 26l23t10 | 2.1.0 | 2.1.0 | Every wiki page names its author; pages of people and agents feed Spine's topic pages; proposals for a facts wiki (beta). From 2.0: see Spine's changelog. |
-| 26l23q09 | 2.0.0 | 2.0.1 | Security fix for Thalamus on Windows: a client with the right to write to a wiki could write outside it. |
-| 26l23n12 | 2.0.0 | 2.0.0 | First public release. |
+| Build | Spine | Thalamus | Colliculus | Notes |
+|---|---|---|---|---|
+| 26l25n16 | 2.2.0 | 2.1.0 | – | Reads claude.ai's official export again when a chat has an attached file or an image; one Claude source takes every file of claude.ai, from any account. See Spine's changelog. |
+| 26l23t10 | 2.1.0 | 2.1.0 | – | Every wiki page names its author; pages of people and agents feed Spine's topic pages; proposals for a facts wiki (beta). From 2.0: see Spine's changelog. |
+| 26l23q09 | 2.0.0 | 2.0.1 | – | Security fix for Thalamus on Windows: a client with the right to write to a wiki could write outside it. |
+| 26l23n12 | 2.0.0 | 2.0.0 | – | First public release. |
+
+## Unreleased
+
+- The zip brings a third app, Colliculus, which finds the questions worth talking about in your chats.
+  It is installed with Spine and Thalamus and stays off until you switch on **Start Colliculus with
+  Spine** in Spine's settings (Data & instance).
+- Thalamus' command is now `thal`; `thalamus` still runs.
+- The installers stop, before anything has changed, when the uv on the computer is older than
+  0.13.0, and say how to update it. With an older one the install failed in a folder with a space
+  in its name, or Thalamus did not run after it.
 
 ## 26l23t10 (2026-12-23)
 

@@ -1,7 +1,7 @@
-# Installs, updates or uninstalls Dr.Thimble (Spine and Thalamus) on Windows from the unpacked
-# zip: Spine's wheel next to this script goes into its own environment with uv, and a Start menu
-# entry DrThimble starts Spine's app. The wheel of Thalamus next to it goes into an environment of
-# its own as well, without an entry.
+# Installs, updates or uninstalls Dr.Thimble (Spine, Thalamus and Colliculus) on Windows from the
+# unpacked zip: Spine's wheel next to this script goes into its own environment with uv, and a
+# Start menu entry DrThimble starts Spine's app. The wheels of Thalamus and Colliculus next to it go
+# into environments of their own as well, without an entry.
 # Start it with a double-click on install.cmd (next to this file), which runs
 #   powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 [-Icon day|night | -Uninstall | -Help]
 #
@@ -9,42 +9,48 @@
 # page, so any other character would be garbled or break the parse.
 #
 # Arguments: no [CmdletBinding()] on purpose. In a script without it, PowerShell binds -Icon,
-# -Uninstall and -Help (also by an unambiguous prefix, e.g. -Un) and puts every other argument into $args,
-# an unknown -Name as well as a positional one; the check below turns them into exit code 2 with
-# a message. With [CmdletBinding()] PowerShell would reject them itself, with its own message
-# and exit code 1.
+# -Uninstall and -Help (also by an unambiguous prefix, e.g. -Un), gives the first positional
+# argument to -Icon (install.cmd night is install.cmd -Icon night) and puts every other one into
+# $args, an unknown -Name as well. The checks below turn a wrong word for -Icon and anything in
+# $args into exit code 2 with a message. With [CmdletBinding()] PowerShell would reject the latter
+# itself, with its own message and exit code 1.
 param([string]$Icon, [switch]$Uninstall, [switch]$Help)
 
 $ErrorActionPreference = 'Stop'
 
 # A missing uv is fetched in this version, so that every first install gets the same uv; an uv
-# that is already there is used as it is. install.sh names the same version.
+# that is already there is used as it is, if it is new enough (Assert-UvVersion). install.sh names
+# the same version.
 $uvInstaller = 'https://astral.sh/uv/0.14.0/install.ps1'
+# The oldest uv that works is 0.13.0. One before splits the value of -c at a space, so it cannot
+# install from a folder with a space in its name; a much older one knows only pre-releases of
+# Python 3.14, with which the install ends well but Thalamus and Colliculus do not run.
+$uvMinMinor = 13
 # The build of this zip (its local time, e.g. 26k26p07); build_zip.py fills it in. Dr.Thimble has
-# no version of its own: Spine and Thalamus have their releases, the zip is one build of both.
+# no version of its own: each part has its releases, the zip is one build of all three.
 $drthimbleBuild = '{build}'
 $fullName = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 
 # $(...) around the build: "$name:" would read as a drive-qualified variable.
 function Show-Usage {
-    "Dr.Thimble build $($drthimbleBuild): installs Spine and Thalamus."
+    "Dr.Thimble build $($drthimbleBuild): installs Spine, Thalamus and Colliculus."
     ''
     @'
 usage: install.cmd [-Icon day|night | -Uninstall | -Help]
    or: powershell.exe -NoProfile -ExecutionPolicy Bypass -File install.ps1 [-Icon day|night | -Uninstall | -Help]
 
-Without an argument, installs Spine and Thalamus from the wheels next to this script, or
-updates them: quits a running Spine and Thalamus, installs both wheels with uv (fetching uv
-first if it is missing), makes the Start menu entry DrThimble (it opens Spine) and starts Spine
-once. Thalamus runs when it is switched on in Spine's settings, or by hand with
-thalamus app --include <spine.toml>; after that (or once the switch has been on),
-thalamus app is enough.
+Without an argument, installs Spine, Thalamus and Colliculus from the wheels next to this
+script, or updates them: quits those that run, installs the wheels with uv (fetching uv first if
+it is missing), makes the Start menu entry DrThimble (it opens Spine) and starts Spine once.
+Thalamus and Colliculus run when they are switched on in Spine's settings, or by hand with
+thal app --include <spine.toml> and colli app --include <spine.toml>; after that (or once the
+switch has been on), thal app and colli app are enough.
 
   -Icon day|night  the icon of the Start menu entry: day is the light icon, night the painted
               logo. An app icon does not change with the system's mode, so pick one; an
               update keeps the one chosen last, without -Icon a first install takes day
-  -Uninstall  quits Spine and Thalamus and removes both and the Start menu entry DrThimble with
-              its icon; the instance folders with your data and uv itself stay
+  -Uninstall  quits Spine, Thalamus and Colliculus and removes them and the Start menu entry
+              DrThimble with its icon; the instance folders with your data and uv itself stay
   -Help       shows this text
 '@
 }
@@ -64,8 +70,8 @@ function Exit-BadArguments([string]$Message) {
     exit 2
 }
 
-# The instance folder of spine_app.instance.default_home: %LOCALAPPDATA%\spine; Thalamus puts
-# its own in the same place, %LOCALAPPDATA%\thalamus.
+# The instance folder of spine_app.instance.default_home: %LOCALAPPDATA%\spine; Thalamus and
+# Colliculus put their own in the same place, %LOCALAPPDATA%\thalamus and ...\colliculus.
 function Get-InstanceDir([string]$Name = 'spine') {
     $local = $env:LOCALAPPDATA
     if (-not $local) {
@@ -136,7 +142,7 @@ function Invoke-Native([string]$Failure, [string]$FilePath, [string[]]$ArgumentL
     $output
 }
 
-# The one wheel of the part $Project (spine or thalamus) next to this script, as a FileInfo,
+# The one wheel of the part $Project (spine, thalamus or colliculus) next to this script, as a FileInfo,
 # drthimble_$Project-*.whl, as its project is drthimble-$Project: exactly one must lie
 # there, so that an update never installs a stale one by accident. -LiteralPath, because a
 # folder name may hold [ or ], which -Path would read as a wildcard.
@@ -171,6 +177,10 @@ function Find-ThalamusWheel {
     Find-OneWheel 'thalamus'
 }
 
+function Find-ColliculusWheel {
+    Find-OneWheel 'colliculus'
+}
+
 # The icon of the Start menu entry, day or night: -Icon decides; without it, an update keeps the
 # icon it has (the icon folder then holds drthimble-night.ico for the night one), else day.
 function Resolve-IconChoice([string]$Choice) {
@@ -201,7 +211,7 @@ function Find-Icon([string]$Choice) {
 # The release only: the wheel carries the build as a local version (+26k26p07), which the
 # greeting names already.
 function Get-WheelVersion($Wheel) {
-    $Wheel.Name -replace '^drthimble_(spine|thalamus)-', '' -replace '-py3-none-any\.whl$', '' -replace '\+.*$', ''
+    $Wheel.Name -replace '^drthimble_(spine|thalamus|colliculus)-', '' -replace '-py3-none-any\.whl$', '' -replace '\+.*$', ''
 }
 
 function Assert-Git {
@@ -252,12 +262,35 @@ function Find-Uv {
     Find-UvInstalled
 }
 
-# Like Find-Uv, but fetches uv with its official installer when there is none. That installer
-# adds its folder to the user's PATH for later windows, not to this process, hence the lookup in
-# its folders afterwards.
+# Stops when the uv that was found is older than 0.$uvMinMinor.0. A version that cannot be read
+# (or an uv that does not even start) does not hold the install up.
+function Assert-UvVersion([string]$Uv) {
+    # Continue for the reason given in Invoke-Native.
+    $ErrorActionPreference = 'Continue'
+    $old = $null
+    try {
+        # The first line like "uv 0.14.0 (abcdef123 2026-12-17)", without the rest.
+        foreach ($line in @(& $Uv --version)) {
+            if ($line -match '^uv[^0-9]*(([0-9]+)\.([0-9]+)[^ ]*)') {
+                if ([int]$Matches[2] -eq 0 -and [int]$Matches[3] -lt $uvMinMinor) {
+                    $old = $Matches[1]
+                }
+                break
+            }
+        }
+    } catch { }
+    if ($old) {
+        Die "your uv is too old: $Uv is version $old, and 0.$uvMinMinor.0 or newer is needed. Nothing was changed. Update it with `"$Uv`" self update, or with the package manager it came from (e.g. winget upgrade astral-sh.uv), then run this script again"
+    }
+}
+
+# Like Find-Uv, but fetches uv with its official installer when there is none, and checks the
+# version of one that is there (Assert-UvVersion). That installer adds its folder to the user's
+# PATH for later windows, not to this process, hence the lookup in its folders afterwards.
 function Get-OrInstallUv {
     $uv = Find-Uv
     if ($uv) {
+        Assert-UvVersion $uv
         return $uv
     }
     Say "uv is missing; fetching it with its official installer ($uvInstaller)"
@@ -306,24 +339,26 @@ function Stop-RunningApp([string]$App, [string]$Bin, [string]$Uv) {
     }
 }
 
-# Stops a running Thalamus before its files are swapped (Windows would refuse to replace them
-# while it runs). thalamus.exe is a console program: Start-Process waits for it and hands back
-# the exit code, with its window hidden instead of a console flashing up. Unlike Spine, a
-# Thalamus that does not stop holds nothing up: should it still hold its files, the install
-# below fails with uv's message and the hint.
-function Stop-Thalamus([string]$Bin) {
-    $thalamus = Join-Path $Bin 'thalamus.exe'
-    if (-not (Test-Path -LiteralPath $thalamus -PathType Leaf)) {
+# Stops the running companion app $Title (Thalamus or Colliculus) with its command $Command before
+# its files are swapped (Windows would refuse to replace them while it runs); an install from before
+# it came along has none. The program is a console program: Start-Process waits for it and hands
+# back the exit code, with its window hidden instead of a console flashing up; its own message is
+# hidden with it, so the one here says how to see it. Unlike Spine, one that does not stop holds
+# nothing up: should it still hold its files, the install below fails with uv's message and the
+# hint.
+function Stop-Companion([string]$Title, [string]$Command, [string]$Bin) {
+    $program = Join-Path $Bin ($Command + '.exe')
+    if (-not (Test-Path -LiteralPath $program -PathType Leaf)) {
         return
     }
     try {
-        $process = Start-Process -FilePath $thalamus -ArgumentList 'app','--quit' -WorkingDirectory $Bin -Wait -PassThru -WindowStyle Hidden
+        $process = Start-Process -FilePath $program -ArgumentList 'app','--quit' -WorkingDirectory $Bin -Wait -PassThru -WindowStyle Hidden
     } catch {
-        Say "could not run thalamus app --quit ($($_.Exception.Message)); going on"
+        Say "could not run $Command app --quit ($($_.Exception.Message)); going on"
         return
     }
     if ($process.ExitCode -ne 0) {
-        Say "Thalamus did not stop (thalamus app --quit: rc $($process.ExitCode)); going on"
+        Say "$Title did not stop ($Command app --quit: rc $($process.ExitCode); run it in a terminal to see why, or quit $Title on its page); going on"
     }
 }
 
@@ -368,8 +403,11 @@ function Install-DrThimble([string]$Choice) {
     $version = Get-WheelVersion $wheel
     $thalamusWheel = Find-ThalamusWheel
     $thalamusVersion = Get-WheelVersion $thalamusWheel
+    $colliculusWheel = Find-ColliculusWheel
+    $colliculusVersion = Get-WheelVersion $colliculusWheel
     $constraints = Get-Constraints 'spine'
     $thalamusConstraints = Get-Constraints 'thalamus'
+    $colliculusConstraints = Get-Constraints 'colliculus'
     $iconChoice = Resolve-IconChoice $Choice
     $icon = Find-Icon $iconChoice
     Assert-Git
@@ -378,7 +416,8 @@ function Install-DrThimble([string]$Choice) {
     $bin = Get-ToolBin $uv
     $app = Join-Path $bin 'spine-app.exe'
     Stop-RunningApp $app $bin $uv
-    Stop-Thalamus $bin
+    Stop-Companion 'Thalamus' 'thalamus' $bin
+    Stop-Companion 'Colliculus' 'colli' $bin
 
     Say "installing Spine $version with uv"
     # A command of a run that outlived the app keeps files of the environment in use, which uv
@@ -386,9 +425,10 @@ function Install-DrThimble([string]$Choice) {
     # otherwise (the Task Manager, a crash) may run on. A failed install may also leave the
     # environment half removed.
     $installHint = "If Windows reported a file in use, a run of Spine may still be going on: wait a few minutes (or sign out of Windows and in again) and run this script again; to update during a run, quit Spine first with Quit -> Cancel the run and quit (Beenden -> Lauf abbrechen und beenden). If it keeps failing, remove the installation with `"$uv`" tool uninstall drthimble-spine and run this script again; your data stay."
-    # The same for Thalamus: a Thalamus that did not quit (Stop-Thalamus goes on) keeps its files
-    # in use.
+    # The same for the companion apps: one that did not quit (Stop-Companion goes on) keeps its
+    # files in use.
     $thalamusHint = "If Windows reported a file in use, Thalamus may still be running: quit it on its page or with Stop (Stoppen) on the overview of Spine (or sign out of Windows and in again) and run this script again. If it keeps failing, remove its installation with `"$uv`" tool uninstall drthimble-thalamus and run this script again; your data stay."
+    $colliculusHint = "If Windows reported a file in use, Colliculus may still be running: quit it on its page or with Stop (Stoppen) on the overview of Spine (or sign out of Windows and in again) and run this script again. If it keeps failing, remove its installation with `"$uv`" tool uninstall drthimble-colliculus and run this script again; your data stay."
     # The extra is appended outside a string: in PowerShell "$wheel[app]" would index $wheel.
     # --force also takes a rebuilt wheel of the version that is already installed. uv uses a
     # Python of its own (only-managed, fetched from GitHub once): otherwise it would take
@@ -396,16 +436,18 @@ function Install-DrThimble([string]$Choice) {
     # is set for these calls and restored, so that the app started below does not inherit it.
     # Everyone gets the one minor version the suite is tested on (uv takes its newest patch):
     # requires-python is only a floor, and a range would let uv pick the newest Python on a
-    # fresh machine, for which a dependency may have no wheel yet. Thalamus goes into an
-    # environment of its own, with the same Python; no Start menu entry and no start: it runs
-    # when it is switched on in Spine's settings, or by hand (thalamus app --include
-    # <spine.toml> once, then thalamus app). -c: the versions each part locked (Get-Constraints).
+    # fresh machine, for which a dependency may have no wheel yet. Thalamus and Colliculus go
+    # into environments of their own, with the same Python; no Start menu entry and no start: each
+    # runs when it is switched on in Spine's settings, or by hand (thal app --include
+    # <spine.toml> once, then thal app; the same with colli). -c: the versions each part locked (Get-Constraints).
     $savedPreference = $env:UV_PYTHON_PREFERENCE
     $env:UV_PYTHON_PREFERENCE = 'only-managed'
     try {
         Invoke-Native "uv could not install $($wheel.FullName)" $uv @('tool', 'install', '--force', '--python', '3.14', '-c', $constraints, ($wheel.FullName + '[app]')) $installHint
         Say "installing Thalamus $thalamusVersion with uv"
         Invoke-Native "uv could not install $($thalamusWheel.FullName)" $uv @('tool', 'install', '--force', '--python', '3.14', '-c', $thalamusConstraints, $thalamusWheel.FullName) $thalamusHint
+        Say "installing Colliculus $colliculusVersion with uv"
+        Invoke-Native "uv could not install $($colliculusWheel.FullName)" $uv @('tool', 'install', '--force', '--python', '3.14', '-c', $colliculusConstraints, $colliculusWheel.FullName) $colliculusHint
     } finally {
         $env:UV_PYTHON_PREFERENCE = $savedPreference
     }
@@ -425,7 +467,7 @@ function Install-DrThimble([string]$Choice) {
     Say 'starting Spine'
     Start-Process -FilePath $app -WorkingDirectory $bin
 
-    Say "Spine $version and Thalamus $thalamusVersion are installed: the commands spine, spine-app and thalamus are in $bin"
+    Say "Spine $version, Thalamus $thalamusVersion and Colliculus $colliculusVersion are installed: the commands spine, spine-app, thal and colli are in $bin"
     Say "shortcut: $lnk (start DrThimble from the Start menu; it opens Spine)"
     if ($iconChoice -eq 'night') {
         Say 'icon: night (the painted logo); install.cmd -Icon day switches to the light one'
@@ -434,7 +476,7 @@ function Install-DrThimble([string]$Choice) {
     }
     Say "your data stay in the instance folder $(Get-InstanceDir)"
     if (-not (Test-OnPath $bin)) {
-        Say "$bin is not on your PATH: to use spine, spine-app and thalamus in a terminal, run `"$uv`" tool update-shell in a Command Prompt and open a new one"
+        Say "$bin is not on your PATH: to use spine, spine-app, thal and colli in a terminal, run `"$uv`" tool update-shell in a Command Prompt and open a new one"
     }
 }
 
@@ -446,7 +488,8 @@ function Uninstall-DrThimble {
     if ($uv) {
         $bin = Get-ToolBin $uv
         Stop-RunningApp (Join-Path $bin 'spine-app.exe') $bin $uv
-        Stop-Thalamus $bin
+        Stop-Companion 'Thalamus' 'thalamus' $bin
+        Stop-Companion 'Colliculus' 'colli' $bin
         $tools = Invoke-Native 'uv tool list failed' $uv @('tool', 'list')
         if (@($tools) -match '^drthimble-spine ') {
             Invoke-Native 'uv could not uninstall drthimble-spine' $uv @('tool', 'uninstall', 'drthimble-spine') 'If Windows reported a file in use, a run of Spine may still be going on: wait a few minutes (or sign out of Windows and in again) and run this script again.'
@@ -455,6 +498,10 @@ function Uninstall-DrThimble {
         if (@($tools) -match '^drthimble-thalamus ') {
             Invoke-Native 'uv could not uninstall drthimble-thalamus' $uv @('tool', 'uninstall', 'drthimble-thalamus') 'If Windows reported a file in use, Thalamus may still be running: quit it on its page or with Stop (Stoppen) on the overview of Spine (or sign out of Windows and in again) and run this script again.'
             Say 'removed Thalamus'
+        }
+        if (@($tools) -match '^drthimble-colliculus ') {
+            Invoke-Native 'uv could not uninstall drthimble-colliculus' $uv @('tool', 'uninstall', 'drthimble-colliculus') 'If Windows reported a file in use, Colliculus may still be running: quit it on its page or with Stop (Stoppen) on the overview of Spine (or sign out of Windows and in again) and run this script again.'
+            Say 'removed Colliculus'
         }
     }
     if (Test-Path -LiteralPath $lnk) {
@@ -466,7 +513,7 @@ function Uninstall-DrThimble {
         Remove-Item -LiteralPath $iconDir -Recurse -Force
         Say "removed the icon folder $iconDir"
     }
-    Say "the instance folders $(Get-InstanceDir) and $(Get-InstanceDir 'thalamus') stay; delete them yourself if you no longer need your data"
+    Say "the instance folders $(Get-InstanceDir), $(Get-InstanceDir 'thalamus') and $(Get-InstanceDir 'colliculus') stay; delete them yourself if you no longer need your data"
 }
 
 if ($args.Count -gt 0) {

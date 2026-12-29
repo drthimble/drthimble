@@ -9,7 +9,7 @@ monocle a ring in colour. Mint (default) or violet (405 nm), like the night logo
 saturated so that it carries on white.
 
 Sister icons, drawn by the same rules: Spine (spine/icon/spine_day.py), Thalamus
-(thalamus/icon/thalamus_day.py) and Colliculus (icon/colliculus/colliculus_day.py).
+(thalamus/icon/thalamus_day.py) and Colliculus (colliculus/icon/colliculus_day.py).
 
     python3 icon/drthimble_day.py                                   # icon/drthimble-day.svg (mint)
     python3 icon/drthimble_day.py drthimble-day-violet.svg violet   # the violet one

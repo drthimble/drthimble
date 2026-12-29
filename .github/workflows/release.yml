@@ -1,5 +1,5 @@
 # A tag build-<build> on main publishes the zip of that build as a release on GitHub. Its row in
-# CHANGELOG.md names the releases of Spine and Thalamus it holds; both are taken at their tags.
+# CHANGELOG.md names the releases of Spine, Thalamus and Colliculus it holds; each is taken at its tag.
 # Tags are made on Forgejo; its push mirror would delete one made here.
 name: Release
 
@@ -28,7 +28,8 @@ jobs:
         run: |
           git merge-base --is-ancestor HEAD origin/main
           awk -F' *[|] *' -v build="${TAG#build-}" '
-            $2 == build { print "spine=" $3; print "thalamus=" $4; print "notes=" $5; found = 1 }
+            $2 == build { print "spine=" $3; print "thalamus=" $4
+                            print "colliculus=" $5; print "notes=" $6; found = 1 }
             END { exit !found }' CHANGELOG.md >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -40,26 +41,33 @@ jobs:
           repository: drthimble/thalamus
           ref: refs/tags/v${{ steps.row.outputs.thalamus }}
           path: thalamus
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: drthimble/colliculus
+          ref: refs/tags/v${{ steps.row.outputs.colliculus }}
+          path: colliculus
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           version: "0.14.0"
       - name: Build the zip
         run: |
           python3 drthimble/build_zip.py --spine spine --thalamus thalamus \
-            --build "${TAG#build-}" --out-dir dist
+            --colliculus colliculus --build "${TAG#build-}" --out-dir dist
           cd dist && sha256sum DrThimble-*.zip > SHA256SUMS
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           SPINE: ${{ steps.row.outputs.spine }}
           THALAMUS: ${{ steps.row.outputs.thalamus }}
+          COLLICULUS: ${{ steps.row.outputs.colliculus }}
           NOTES: ${{ steps.row.outputs.notes }}
         run: |
           cat > notes.md <<END
           $NOTES
 
-          Holds [Spine $SPINE](https://github.com/drthimble/spine/releases/tag/v$SPINE) and
-          [Thalamus $THALAMUS](https://github.com/drthimble/thalamus/releases/tag/v$THALAMUS).
+          Holds [Spine $SPINE](https://github.com/drthimble/spine/releases/tag/v$SPINE),
+          [Thalamus $THALAMUS](https://github.com/drthimble/thalamus/releases/tag/v$THALAMUS) and
+          [Colliculus $COLLICULUS](https://github.com/drthimble/colliculus/releases/tag/v$COLLICULUS).
 
           Download \`DrThimble-${TAG#build-}.zip\`, extract it and run \`sh install.sh\` (macOS,
           Linux) or \`install.cmd\` (Windows):
