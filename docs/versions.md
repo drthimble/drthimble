@@ -16,7 +16,9 @@ and every zip gets a **build number**.
   letter (`a` for 0 to `x` for 23) and two digits for the minute: 26.11.2026 at 15:07 gives
   `26k26p07`. It always has eight characters and sorts as text in the order of time. Nothing to
   raise by hand: every run makes a new one, and only a zip to be published gets its number
-  beforehand (`--build`, from its tag).
+  beforehand (`--build`, from its tag). Any other zip is a build for development and carries
+  `.dev` behind its number (`26k26p07.dev`): Spine does not look for new versions then, since a
+  release built later may hold less than the branch it was built from.
 
 What fits together is not told by equal releases but by what `build_zip.py` checks (see
 [Building the zip](building.md)): the wiki format's `base`, the connection keys, the

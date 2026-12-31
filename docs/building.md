@@ -1,7 +1,7 @@
 # Building the zip
 
 ```bash
-# dist/DrThimble-<build>.zip, or in DIR with --out-dir DIR
+# dist/DrThimble-<build>.dev.zip, or in DIR with --out-dir DIR; without .dev with --build BUILD
 python3 build_zip.py --spine ../spine --thalamus ../thalamus --colliculus ../colliculus
 ```
 

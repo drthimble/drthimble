@@ -5,7 +5,8 @@ Colliculus in one package. The zip holds one folder DrThimble-<build>/ with the 
 versions of their dependencies each has locked (spine-constraints.txt, thalamus-constraints.txt,
 colliculus-constraints.txt), install.sh (macOS) with drthimble.icns and drthimble-night.icns (the day and the night icon of
 its app bundle), install.ps1 plus install.cmd (Windows) with drthimble.ico and drthimble-night.ico
-(those of its Start menu entry) and README.txt. The build is the local time of the run (26k26p07: 26.11.2026, 15:07); each wheel is
+(those of its Start menu entry) and README.txt. The build is the local time of the run (26k26p07: 26.11.2026, 15:07), with .dev behind it
+unless --build gives it (a release's); each wheel is
 built from what is committed in its checkout (--spine, --thalamus, --colliculus), its release stamped with the
 build (2.0.0rc1+26k26p07), and its constraints are exported from the uv.lock committed with it.
 
@@ -169,6 +170,11 @@ _SEAM_PROBES = {
                    "from colliculus.corrections import VERSION\n"
                    "answer = {'version': VERSION, 'headings': HEADINGS}\n"),
 }
+
+
+# What follows the build number of a zip that is no release (main without --build). Spine offers its
+# users no release in place of such a build: one built later may hold less than it does.
+DEV_MARK = ".dev"
 
 
 def build_number(when: datetime) -> str:
@@ -829,15 +835,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-dir", type=Path, default=ROOT / "dist",
                         help="where the zip goes (default: dist/ next to this script)")
     parser.add_argument("--build", type=build_argument, metavar="BUILD",
-                        help="the zip's build number, e.g. 26k26p07 (default: the local time); "
-                             "the release takes it from its tag build-<build>")
+                        help="the zip's build number, e.g. 26k26p07; the release takes it from its "
+                             "tag build-<build> (default: the local time, marked as a build "
+                             "for development: 26k26p07.dev)")
     args = parser.parse_args(argv)
     checkouts = [(title, name, getattr(args, name), getattr(args, name).resolve())
                  for name, title in _TITLES.items()]
     try:
         _check_checkouts(checkouts)
         commits = _head_commits(checkouts)
-        build = args.build or build_number(datetime.now())
+        build = args.build or build_number(datetime.now()) + DEV_MARK
         with tempfile.TemporaryDirectory(prefix="drthimble-build-") as tmp:
             exports = _export_all(checkouts, build, Path(tmp))
             constraints = _export_locks(exports)

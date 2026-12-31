@@ -26,7 +26,8 @@ _spec.loader.exec_module(build_zip)
 # that a mix-up shows.
 PARTS = ["spine", "thalamus", "colliculus"]
 NOW = datetime(2026, 11, 26, 15, 7, 41)
-BUILD = "26k26p07"
+# Of a run without --build: a zip that is no release (NOW, and the mark).
+BUILD = "26k26p07.dev"
 SPINE_RELEASE = "2.0.0rc1"
 THALAMUS_RELEASE = "2.1.0"
 COLLICULUS_RELEASE = "0.1.0"
@@ -937,7 +938,7 @@ def test_the_build_can_be_given(when):
 
 
 @pytest.mark.parametrize("text", ["", "2.0.0", "26m01a00", "26a32a00", "26a01y00", "26a01a60",
-                                  "26k26p07x", "26K26P07", "../x"])
+                                  "26k26p07x", "26K26P07", "26k26p07.dev", "../x"])
 def test_no_other_text_is_a_build(text, capsys):
     with pytest.raises(SystemExit):
         build_zip.main(["--spine", "s", "--thalamus", "t", "--build", text])
@@ -1129,6 +1130,23 @@ def test_main_stamps_every_wheel_with_one_build(tmp_path, monkeypatch, capsys):
     with zipfile.ZipFile(out / ZIP) as z:
         for part, wheel in WHEELS.items():
             assert z.read(f"{FOLDER}/{wheel}") == _wheel_bytes(part, f"{RELEASES[part]}+{BUILD}")
+
+
+@posix_only
+def test_only_a_given_build_is_a_release(tmp_path, monkeypatch, capsys):
+    # The release workflow gives the build of its tag; without one the zip is a build for
+    # development, which Spine offers no release to.
+    checkouts = _checkouts(tmp_path)
+    monkeypatch.setattr(build_zip, "build_wheel", _fake_build_wheel([]))
+    _fake_uv_steps(monkeypatch)
+    out = tmp_path / "given"
+    args = [arg for part, path in checkouts.items() for arg in (f"--{part}", str(path))]
+    assert build_zip.main([*args, "--out-dir", str(out), "--build", "26k26p08"]) == 0, \
+        capsys.readouterr().err
+    assert [p.name for p in out.iterdir()] == ["DrThimble-26k26p08.zip"]
+    with zipfile.ZipFile(out / "DrThimble-26k26p08.zip") as z:
+        assert not [name for name in z.namelist() if ".dev" in name]
+        assert "drthimble_build='26k26p08'" in z.read("DrThimble-26k26p08/install.sh").decode()
 
 
 def test_the_shared_files_and_where_each_part_keeps_them():
