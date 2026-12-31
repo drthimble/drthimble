@@ -35,6 +35,10 @@ packages). If it cannot reach them, ask about a proxy. An uv that is already on
 the computer must be 0.13.0 or newer; with an older one the installer stops and
 says how to update it.
 
+Once installed, Spine asks GitHub at most once a day whether there is a newer
+version, when you open its overview. It sends nothing about you; "New versions"
+in Spine's settings (Data & instance) switches it off.
+
 macOS: open the Terminal, change into this folder (type cd and a space, drag
 the folder onto the window, press Return) and run
   sh install.sh
