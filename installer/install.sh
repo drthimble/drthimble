@@ -344,6 +344,86 @@ EOF
     touch "$app_bundle"
 }
 
+# Where the installer that ran last is kept, in Spine's instance: an update from within Spine that
+# fails runs it to bring the former version back.
+kept_dir() {
+    printf '%s\n' "$(instance_dir spine)/updates/installer"
+}
+
+# Writes path.txt into the folder $1: the PATH of this run, with uv's folder before it when it is
+# not on it. An app started from the shortcut has only the system's short PATH; with it alone, the
+# kept installer would miss an uv from Homebrew and fetch a second one.
+write_path_file() {
+    uv_dir=$(CDPATH= cd -- "$(dirname -- "$uv")" && pwd) || return 1
+    case ":$PATH:" in
+        *":$uv_dir:"* | *":$uv_dir/:"*) uv_path=$PATH ;;
+        *) uv_path=$uv_dir:$PATH ;;
+    esac
+    printf '%s\n' "$uv_path" >"$1/path.txt.new" && mv -f "$1/path.txt.new" "$1/path.txt"
+}
+
+# Copies the files this script installed from to $kept, with build.txt and path.txt: only those by
+# name, as the zip may have been unpacked right into Downloads. The copy is made beside the former
+# one and takes its place once it is whole. Every step ends it by itself: set -e does not apply in
+# a function whose result is asked for.
+store_installer() {
+    umask 077
+    updates=${kept%/*}
+    mkdir -p "$updates" && chmod 700 "$updates" || return 1
+    # -ef: the same folder, however either path is spelled.
+    if [ "$here" -ef "$kept" ]; then
+        write_path_file "$kept"
+        return
+    fi
+    # A former run that was cut off between the two moves below left only installer.old.
+    if [ ! -e "$kept" ] && [ -e "$kept.old" ]; then
+        mv "$kept.old" "$kept" || return 1
+    fi
+    rm -rf "$kept.new" "$kept.old" && mkdir "$kept.new" || return 1
+    for file in "$wheel" "$thalamus_wheel" "$colliculus_wheel" \
+        "$constraints" "$thalamus_constraints" "$colliculus_constraints"; do
+        cp "$file" "$kept.new/" || return 1
+    done
+    for name in install.sh install.ps1 install.cmd README.txt drthimble.icns drthimble-night.icns \
+        drthimble.ico drthimble-night.ico; do
+        [ -f "$here/$name" ] || continue
+        cp "$here/$name" "$kept.new/" || return 1
+    done
+    printf '%s\n' "$drthimble_build" >"$kept.new/build.txt" || return 1
+    write_path_file "$kept.new" || return 1
+    if [ -e "$kept" ]; then
+        mv "$kept" "$kept.old" || return 1
+    fi
+    if ! mv "$kept.new" "$kept"; then
+        [ ! -e "$kept.old" ] || mv "$kept.old" "$kept"
+        return 1
+    fi
+    # What cannot be removed goes with the next install.
+    rm -rf "$kept.old" 2>/dev/null || true
+}
+
+# Keeps this installer (store_installer). The install has worked by now, so a failure is one line
+# with the reason, no more.
+keep_installer() {
+    kept=$(kept_dir)
+    if reason=$(store_installer 2>&1); then
+        return 0
+    fi
+    rm -rf "$kept.new" 2>/dev/null || true
+    say "could not keep this installer in $kept: $(printf '%s\n' "$reason" | head -n 1)"
+}
+
+# Removes the kept installer, and nothing else of updates/: a backup there is the user's data.
+remove_kept_installer() {
+    kept=$(kept_dir)
+    [ -e "$kept" ] || [ -e "$kept.new" ] || [ -e "$kept.old" ] || return 0
+    if rm -rf "$kept" "$kept.new" "$kept.old"; then
+        say "removed the kept installer $kept"
+    else
+        say "could not remove the kept installer $kept; going on"
+    fi
+}
+
 # On macOS through the shortcut, with open: the first start is then a LaunchServices start like
 # every later one, not a child of the Terminal (closing its window would offer to end the app,
 # and the Terminal's environment would hide what a start from the shortcut lacks, e.g. PATH).
@@ -386,6 +466,7 @@ run_install() {
     if is_darwin; then
         make_bundle
     fi
+    keep_installer
     start_app
     say "Spine $version, Thalamus $thalamus_version and Colliculus $colliculus_version are installed: the commands spine, spine-app, thal and colli are in $bin"
     if is_darwin; then
@@ -432,6 +513,7 @@ run_uninstall() {
         rm -rf "$app_bundle"
         say "removed the shortcut $app_bundle"
     fi
+    remove_kept_installer
     say "the instance folders $(instance_dir spine), $(instance_dir thalamus) and $(instance_dir colliculus) stay; delete them yourself if you no longer need your data"
 }
 

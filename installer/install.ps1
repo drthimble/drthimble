@@ -396,6 +396,115 @@ function Test-OnPath([string]$Folder) {
     return $false
 }
 
+# Where the installer that ran last is kept, in Spine's instance: an update from within Spine that
+# fails runs it to bring the former version back.
+function Get-KeptInstallerDir {
+    Join-Path (Get-InstanceDir) 'updates\installer'
+}
+
+# Whether this script lies in $Folder.
+function Test-RunsFrom([string]$Folder) {
+    [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\') -ieq [IO.Path]::GetFullPath($Folder).TrimEnd('\')
+}
+
+# UTF-8 without BOM: under 5.1, Set-Content and Out-File write the ANSI code page, UTF-16 or a BOM.
+function Write-Utf8([string]$Path, [string]$Text) {
+    [IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding $false))
+}
+
+# Writes path.txt into $Folder: the PATH of this run, with uv's folder before it when it is not on
+# it. The app may run with another PATH, with which the kept installer would miss this uv and fetch
+# a second one.
+function Write-PathFile([string]$Folder, [string]$Uv) {
+    $uvDir = [IO.Path]::GetDirectoryName($Uv).TrimEnd('\')
+    $value = $env:PATH
+    $entries = @($value.Split(';') | ForEach-Object { $_.TrimEnd('\') })
+    if ($entries -notcontains $uvDir) {
+        $value = $uvDir + ';' + $value
+    }
+    $path = Join-Path $Folder 'path.txt'
+    Write-Utf8 ($path + '.new') ($value + "`n")
+    Move-Item -LiteralPath ($path + '.new') -Destination $path -Force
+}
+
+# Keeps the files this script installed from ($Files: the wheels and constraints; the others by
+# name, as the zip may have been unpacked right into Downloads), with build.txt and path.txt. The
+# copy is made beside the former one and takes its place once it is whole. The install has worked
+# by now, so a failure is one line with the reason, no more.
+function Save-Installer([string]$Uv, [string[]]$Files) {
+    $kept = Get-KeptInstallerDir
+    $new = $kept + '.new'
+    $old = $kept + '.old'
+    try {
+        $null = New-Item -ItemType Directory -Force -Path ([IO.Path]::GetDirectoryName($kept))
+        if (Test-RunsFrom $kept) {
+            Write-PathFile $kept $Uv
+            return
+        }
+        # A former run that was cut off between the two moves below left only installer.old.
+        if (-not (Test-Path -LiteralPath $kept) -and (Test-Path -LiteralPath $old)) {
+            Move-Item -LiteralPath $old -Destination $kept
+        }
+        foreach ($path in $new, $old) {
+            if (Test-Path -LiteralPath $path) {
+                Remove-Item -LiteralPath $path -Recurse -Force
+            }
+        }
+        $null = New-Item -ItemType Directory -Path $new
+        foreach ($name in 'install.sh', 'install.ps1', 'install.cmd', 'README.txt', 'drthimble.icns', 'drthimble-night.icns', 'drthimble.ico', 'drthimble-night.ico') {
+            $file = Join-Path $PSScriptRoot $name
+            if (Test-Path -LiteralPath $file -PathType Leaf) {
+                $Files += $file
+            }
+        }
+        foreach ($file in $Files) {
+            Copy-Item -LiteralPath $file -Destination $new
+        }
+        Write-Utf8 (Join-Path $new 'build.txt') ($drthimbleBuild + "`n")
+        Write-PathFile $new $Uv
+        if (Test-Path -LiteralPath $kept) {
+            Move-Item -LiteralPath $kept -Destination $old
+        }
+        try {
+            Move-Item -LiteralPath $new -Destination $kept
+        } catch {
+            if (Test-Path -LiteralPath $old) {
+                Move-Item -LiteralPath $old -Destination $kept
+            }
+            throw
+        }
+        # What cannot be removed goes with the next install.
+        if (Test-Path -LiteralPath $old) {
+            Remove-Item -LiteralPath $old -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    } catch {
+        Say "could not keep this installer in $($kept): $($_.Exception.Message -replace '\s+', ' ')"
+        if (Test-Path -LiteralPath $new) {
+            Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+# Removes the kept installer, and nothing else of updates\: a backup there is the user's data.
+# Not while this script runs from it: cmd.exe still reads install.cmd there.
+function Remove-KeptInstaller {
+    $kept = Get-KeptInstallerDir
+    if (Test-RunsFrom $kept) {
+        Say "the kept installer $kept stays, as this script runs from it; delete it yourself"
+        return
+    }
+    try {
+        foreach ($path in $kept, ($kept + '.new'), ($kept + '.old')) {
+            if (Test-Path -LiteralPath $path) {
+                Remove-Item -LiteralPath $path -Recurse -Force
+                Say "removed the kept installer $path"
+            }
+        }
+    } catch {
+        Say "could not remove the kept installer $($kept): $($_.Exception.Message -replace '\s+', ' '); going on"
+    }
+}
+
 function Install-DrThimble([string]$Choice) {
     Write-Greeting
     # Every check that can abort comes before anything changes.
@@ -463,6 +572,7 @@ function Install-DrThimble([string]$Choice) {
     }
     Copy-Item -LiteralPath $icon -Destination $iconCopy -Force
     New-Shortcut $lnk $app $bin $iconCopy
+    Save-Installer $uv @($wheel.FullName, $thalamusWheel.FullName, $colliculusWheel.FullName, $constraints, $thalamusConstraints, $colliculusConstraints)
 
     Say 'starting Spine'
     Start-Process -FilePath $app -WorkingDirectory $bin
@@ -513,6 +623,7 @@ function Uninstall-DrThimble {
         Remove-Item -LiteralPath $iconDir -Recurse -Force
         Say "removed the icon folder $iconDir"
     }
+    Remove-KeptInstaller
     Say "the instance folders $(Get-InstanceDir), $(Get-InstanceDir 'thalamus') and $(Get-InstanceDir 'colliculus') stay; delete them yourself if you no longer need your data"
 }
 

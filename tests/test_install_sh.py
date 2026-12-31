@@ -672,7 +672,8 @@ def test_uninstall_removes_the_drthimble_bundle(kit):
     assert kit.run().returncode == 0
     kit.wait_for_start()
     instance = kit.home / "Library" / "Application Support" / "spine"
-    instance.mkdir(parents=True)
+    # On macOS the install made it, for the installer it keeps there.
+    instance.mkdir(parents=True, exist_ok=True)
     (instance / "spine.toml").write_text("")
     kit.forget_calls()
     out = kit.run("--uninstall")
@@ -749,3 +750,180 @@ def test_uninstall_without_install_is_clean(kit):
     assert not any(c.startswith("curl") for c in kit.calls())
     assert not (kit.home / "Library" / "Application Support" / "spine").exists()
     assert not (kit.home / ".local" / "bin" / "uv").exists()
+
+
+def kept(kit: Kit) -> Path:
+    base = kit.home / ("Library/Application Support" if sys.platform == "darwin" else ".local/share")
+    return base / "spine" / "updates" / "installer"
+
+
+def _snapshot(folder: Path) -> dict[str, bytes]:
+    return {p.name: p.read_bytes() for p in folder.iterdir()}
+
+
+def test_an_install_keeps_its_own_files_for_the_way_back(kit):
+    assert kit.run().returncode == 0
+    names = {p.name for p in kept(kit).iterdir()}
+    assert {WHEEL, THALAMUS_WHEEL, COLLICULUS_WHEEL, *CONSTRAINTS, "install.sh", "build.txt",
+            "path.txt"} <= names
+    assert (kept(kit) / "build.txt").read_text() == f"{BUILD}\n"
+    assert (kept(kit) / "path.txt").read_text() == f"{kit.stubs}:/usr/bin:/bin\n"
+    assert stat.S_IMODE(kept(kit).parent.stat().st_mode) == 0o700
+    # Nothing of the way there is left.
+    assert [p.name for p in kept(kit).parent.iterdir()] == ["installer"]
+
+
+def test_only_the_files_of_the_zip_are_kept(kit):
+    # Someone may have unpacked the zip right into Downloads.
+    rest = ["install.ps1", "install.cmd", "README.txt", "drthimble.ico", "drthimble-night.ico"]
+    for name in (*rest, "holiday.jpg", "other-1.0-py3-none-any.whl"):
+        (kit.zipdir / name).write_text(name)
+    (kit.zipdir / "photos").mkdir()
+    assert kit.run().returncode == 0
+    files = {WHEEL, THALAMUS_WHEEL, COLLICULUS_WHEEL, *CONSTRAINTS, "install.sh", "drthimble.icns",
+             "drthimble-night.icns", *rest}
+    assert set(_snapshot(kept(kit))) == files | {"build.txt", "path.txt"}
+    for name in files:
+        assert (kept(kit) / name).read_bytes() == (kit.zipdir / name).read_bytes()
+
+
+def test_the_installer_is_kept_before_spine_starts(kit):
+    # Spine may look for it as soon as it runs.
+    _write_stub(kit.templates / "spine-app", f"""\
+if [ -f '{kept(kit)}/build.txt' ]; then echo kept >> "$HOME/calls.log"; fi
+echo spine-app >> "$HOME/calls.log"
+""")
+    assert kit.run().returncode == 0
+    assert "kept" in kit.wait_for_start()
+
+
+def test_the_next_install_replaces_them(kit):
+    kit.run()
+    (kept(kit) / "drthimble_spine-1.0.0+25a01a00-py3-none-any.whl").write_bytes(b"")
+    assert kit.run().returncode == 0
+    assert len(list(kept(kit).glob("drthimble_spine-*.whl"))) == 1
+
+
+def test_an_updates_folder_others_can_read_becomes_private(kit):
+    kept(kit).parent.mkdir(parents=True)
+    kept(kit).parent.chmod(0o755)
+    assert kit.run().returncode == 0
+    assert stat.S_IMODE(kept(kit).parent.stat().st_mode) == 0o700
+
+
+def test_the_kept_installer_can_be_run_itself(kit):
+    kit.run()
+    before = _snapshot(kept(kit))
+    out = kit.run(script=str(kept(kit) / "install.sh"), env={"PATH": f"{kit.stubs}:/bin:/usr/bin"})
+    assert out.returncode == 0, out.stderr
+    assert (kept(kit) / WHEEL).is_file()
+    # Only the PATH is written anew.
+    assert _snapshot(kept(kit)) == {**before, "path.txt": f"{kit.stubs}:/bin:/usr/bin\n".encode()}
+
+
+def test_a_failed_install_keeps_the_former_installer(kit):
+    assert kit.run().returncode == 0
+    (kept(kit) / "build.txt").write_text("26a01a00\n")
+    before = _snapshot(kept(kit))
+    (kit.home / "install_fails").write_text("colliculus")
+    assert kit.run().returncode == 1
+    assert _snapshot(kept(kit)) == before
+
+
+def test_an_installer_that_cannot_be_kept_does_not_fail_the_install(kit):
+    updates = kept(kit).parent
+    updates.parent.mkdir(parents=True)
+    updates.write_text("")
+    out = kit.run()
+    assert out.returncode == 0, out.stderr
+    assert out.stderr == ""
+    [line] = [x for x in out.stdout.splitlines() if "could not keep" in x]
+    assert line.startswith(f"install.sh: could not keep this installer in {kept(kit)}: mkdir: ")
+    kit.wait_for_start()
+    assert updates.is_file()
+
+
+def test_a_copy_that_fails_keeps_the_former_installer(kit):
+    assert kit.run().returncode == 0
+    (kept(kit) / "build.txt").write_text("26a01a00\n")
+    before = _snapshot(kept(kit))
+    _write_stub(kit.stubs / "cp", """\
+case "$*" in *installer.new*) printf 'cp: No space left on device\\ncp: more\\n' >&2; exit 1 ;; esac
+exec /bin/cp "$@"
+""")
+    out = kit.run()
+    assert out.returncode == 0, out.stderr
+    assert (f"install.sh: could not keep this installer in {kept(kit)}: cp: No space left on device"
+            in out.stdout.splitlines())
+    assert "cp: more" not in out.stdout + out.stderr
+    assert _snapshot(kept(kit)) == before
+    # The half-made copy is gone as well.
+    assert [p.name for p in kept(kit).parent.iterdir()] == ["installer"]
+
+
+def test_a_swap_that_fails_brings_the_former_installer_back(kit):
+    assert kit.run().returncode == 0
+    (kept(kit) / "build.txt").write_text("26a01a00\n")
+    before = _snapshot(kept(kit))
+    _write_stub(kit.stubs / "mv", """\
+case "$*" in *"/installer.new "*) echo "mv: not now" >&2; exit 1 ;; esac
+exec /bin/mv "$@"
+""")
+    out = kit.run()
+    assert out.returncode == 0, out.stderr
+    assert "mv: not now" in out.stdout
+    assert _snapshot(kept(kit)) == before
+
+
+def test_an_interrupted_swap_does_not_lose_the_former_installer(kit):
+    # The computer went off between the two moves, and this time the copy fails.
+    assert kit.run().returncode == 0
+    before = _snapshot(kept(kit))
+    kept(kit).rename(kept(kit).with_name("installer.old"))
+    _write_stub(kit.stubs / "cp", """\
+case "$*" in *installer.new*) exit 1 ;; esac
+exec /bin/cp "$@"
+""")
+    assert kit.run().returncode == 0
+    assert _snapshot(kept(kit)) == before
+
+
+def test_uv_beside_the_path_goes_first_in_path_txt(kit):
+    # As an app started from the shortcut would miss it: its PATH has the system's folders only.
+    kit.bin.mkdir(parents=True)
+    (kit.stubs / "uv").rename(kit.bin / "uv")
+    assert kit.run().returncode == 0
+    assert (kept(kit) / "path.txt").read_text() == f"{kit.bin}:{kit.stubs}:/usr/bin:/bin\n"
+    # Run with that PATH, it does not grow.
+    assert kit.run(env={"PATH": f"{kit.stubs}:/usr/bin:/bin:{kit.bin}/"}).returncode == 0
+    assert (kept(kit) / "path.txt").read_text() == f"{kit.stubs}:/usr/bin:/bin:{kit.bin}/\n"
+
+
+def test_path_txt_holds_folders_with_spaces_and_umlauts(kit):
+    odd = kit.home / "Bücher & Co"
+    odd.mkdir()
+    assert kit.run(env={"PATH": f"{odd}:{kit.stubs}:/usr/bin:/bin"}).returncode == 0
+    assert (kept(kit) / "path.txt").read_bytes() == f"{odd}:{kit.stubs}:/usr/bin:/bin\n".encode()
+
+
+def test_uninstall_removes_the_kept_installer_and_no_backup(kit):
+    assert kit.run().returncode == 0
+    kit.wait_for_start()
+    backup = kept(kit).parent / "backup"
+    backup.mkdir()
+    (backup / "manifest.json").write_text("{}")
+    kept(kit).with_name("installer.new").mkdir()
+    out = kit.run("--uninstall")
+    assert out.returncode == 0, out.stderr
+    assert f"install.sh: removed the kept installer {kept(kit)}" in out.stdout.splitlines()
+    assert [p.name for p in kept(kit).parent.iterdir()] == ["backup"]
+    assert (backup / "manifest.json").is_file()
+
+
+def test_the_kept_installer_can_uninstall(kit):
+    assert kit.run().returncode == 0
+    kit.wait_for_start()
+    out = kit.run("--uninstall", script=str(kept(kit) / "install.sh"), cwd=kept(kit))
+    assert out.returncode == 0, out.stderr
+    assert not kept(kit).exists() and not (kit.bin / "spine-app").exists()
+    assert "stay; delete them yourself" in out.stdout.splitlines()[-1]

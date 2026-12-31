@@ -70,6 +70,8 @@ def test_install_update_and_uninstall(tmp_path):
     instance = local / "spine" / "spine.toml"
     instance.parent.mkdir(parents=True)
     instance.write_text("", encoding="utf-8")
+    kept = instance.parent / "updates" / "installer"
+    (zipdir / "holiday.txt").write_text("not of the zip", encoding="utf-8")
     bin_dir, log = tmp_path / "bin", tmp_path / "calls.log"
     # Without PSModulePath: the one of PowerShell 7, the shell of the workflow, would have
     # Windows PowerShell 5.1 load modules it cannot read.
@@ -131,11 +133,37 @@ def test_install_update_and_uninstall(tmp_path):
         assert [p.name for p in icons.iterdir()] == ["drthimble.ico"]
         # Nothing was there to quit, and only Spine is started.
         assert calls() == ["spine-app"]
+        # It keeps the files it installed from, and nothing else of the folder.
+        sources = {p.name for p in zipdir.iterdir()} - {"holiday.txt"}
+        assert "could not keep" not in out.stdout
+        assert {p.name for p in kept.iterdir()} == sources | {"build.txt", "path.txt"}
+        for name in sources:
+            assert (kept / name).read_bytes() == (zipdir / name).read_bytes()
+        # The build is a placeholder here: only build_zip.py fills it in.
+        assert (kept / "build.txt").read_bytes() == b"{build}\n"
+        path_txt = (kept / "path.txt").read_bytes().decode("utf-8")
+        assert path_txt.endswith("\n") and path_txt.count("\n") == 1
+        folders = [Path(p) for p in path_txt.strip().split(";") if p]
+        assert not path_txt.startswith("\ufeff") and any((p / "uv.exe").is_file() for p in folders)
+        assert [p.name for p in kept.parent.iterdir()] == ["installer"]
 
+        (kept / "drthimble_spine-1.0.0-py3-none-any.whl").write_bytes(b"")
         out = install("-Icon", "night")
         assert out.returncode == 0, out.stdout + out.stderr
         assert calls() == ["spine-app --quit", "thalamus app --quit", "colli app --quit", "spine-app"]
         assert [p.name for p in icons.iterdir()] == ["drthimble-night.ico"]
+        assert {p.name for p in kept.iterdir()} == sources | {"build.txt", "path.txt"}
+        assert [p.name for p in kept.parent.iterdir()] == ["installer"]
+
+        # The kept one runs itself: the way back of an update that failed.
+        (kept / "path.txt").unlink()
+        out = run("cmd.exe", "/d", "/c", str(kept / "install.cmd"))
+        assert out.returncode == 0, out.stdout + out.stderr
+        assert "could not keep" not in out.stdout
+        assert calls()[-1] == "spine-app"
+        assert (kept / "path.txt").read_bytes().decode("utf-8") == path_txt
+        backup = kept.parent / "backup"
+        backup.mkdir()
 
         out = install("-Uninstall")
         assert out.returncode == 0, out.stdout + out.stderr
@@ -144,5 +172,6 @@ def test_install_update_and_uninstall(tmp_path):
         assert not any((bin_dir / f"{command}.exe").exists() for command in COMMANDS)
         assert not shortcut.exists() and not icons.exists()
         assert instance.is_file()
+        assert not kept.exists() and backup.is_dir()
     finally:
         shortcut.unlink(missing_ok=True)
