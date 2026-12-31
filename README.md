@@ -137,6 +137,8 @@ script says how to add it.
   `spine`, `thalamus` and `colliculus`) stay; delete them yourself when you no longer need them.
 - **Network:** the scripts need astral.sh (for uv), GitHub (uv's Python, on the first install)
   and PyPI (the packages); uv uses the proxy in `HTTPS_PROXY`. An offline zip does not exist yet.
+  Once installed, Spine asks GitHub at most once a day whether there is a newer zip, when you open
+  its overview; it sends nothing about you, and its settings switch it off (**New versions**).
 
 On Windows `spine-app` is a GUI program: it opens no console window and prints nothing in a
 terminal; what a start reports is in Spine's log. Installing, updating and removing Dr.Thimble was

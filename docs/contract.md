@@ -127,6 +127,11 @@ Colliculus. A change to any of them on their side needs a change here:
     runs already;
   - *stop*: `<app> --quit`, for the installers; an app offers it for another only where that
     other is not the base (Spine offers it for Thalamus and Colliculus, they not for Spine).
+- **What Spine reads of a release on GitHub** (`spine_app/release_check.py`, the check for new
+  versions): of the latest release its tag `build-<build>`, the asset `DrThimble-<build>.zip` with
+  its size and SHA-256, and the first paragraph of its text, which it shows as plain text. A change
+  to `release.yml` that touches one of these needs a change there. It compares the builds as text,
+  and only a build without `.dev` counts as installed from a release (`DEV_MARK` in `build_zip.py`).
 - **Instance folders**, which the installers name and never touch: on macOS
   `spine`, `thalamus` and `colliculus` below `~/Library/Application Support`, on Linux below
   `$XDG_DATA_HOME` (or `~/.local/share`), on Windows below `%LOCALAPPDATA%`.
