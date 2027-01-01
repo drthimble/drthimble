@@ -15,8 +15,8 @@ and on Linux without a shortcut.
 
 - **Why.** For anyone who wants them without setting up Python, uv and package versions: the
   installer fetches uv and a Python of its own, installs each with exactly the package versions it
-  locked, and makes the shortcut **Dr.Thimble**. Updating is the
-  same script with a newer zip, and `--uninstall` removes everything again.
+  locked, and makes the shortcut **Dr.Thimble**. Spine updates all
+  three with one click, and `--uninstall` removes the programs again.
 
 This repository holds no program of its own: it holds the installers, the icon and the script
 that builds the zip users install from.
@@ -124,25 +124,35 @@ that does not quit stops it, before anything has changed. The commands `spine`, 
 `thal` and `colli` land in uv's folder for tools; when that folder is not on your `PATH`, the
 script says how to add it.
 
-- **Update:** extract the new zip and run its script the same way. It quits Spine (a run that is
+- **Update:** when a newer zip is published, Spine's overview offers **Update Dr.Thimble**. It backs
+  up your data, installs the new version and brings the former one back when that does not work:
+  [Updating with one click](https://github.com/drthimble/spine/blob/main/docs/update.md).
+  By hand, which makes **no backup** and is needed for the first version with the button: extract
+  the new zip and run its script the same way. It quits Spine (a run that is
   going on ends with it), Thalamus and Colliculus, installs the new wheels over the old ones, makes
-  the shortcut again and starts Spine. The instance folders are not touched. A Thalamus or
+  the shortcut again and starts Spine. Of the instance folders it writes only `updates/installer/`
+  in Spine's, a copy of itself for the way back. A Thalamus or
   Colliculus you started by hand is not started again: only its switch in Spine starts it. If it
   keeps failing, `uv tool uninstall drthimble-spine` (or `drthimble-thalamus` or
   `drthimble-colliculus`, when the failing wheel is theirs) and run the script again.
 - **Uninstall:** `sh install.sh --uninstall` (macOS, Linux) or `install.cmd -Uninstall` in a Command
   Prompt (Windows), in the extracted folder. It quits Spine, Thalamus and Colliculus and removes
   their environments and the shortcut (on Windows also the folder `%LOCALAPPDATA%\drthimble` with
-  the shortcut's icon). uv, its Python and the instance folders with your data (next to each other:
-  `spine`, `thalamus` and `colliculus`) stay; delete them yourself when you no longer need them.
+  the shortcut's icon) and the kept installer. uv, its Python and the instance folders with your
+  data (next to each other: `spine`, `thalamus` and `colliculus`) stay; delete them yourself when
+  you no longer need them. The backup of the last update stays with them, in `spine/updates/`;
+  it holds your keys.
 - **Network:** the scripts need astral.sh (for uv), GitHub (uv's Python, on the first install)
   and PyPI (the packages); uv uses the proxy in `HTTPS_PROXY`. An offline zip does not exist yet.
   Once installed, Spine asks GitHub at most once a day whether there is a newer zip, when you open
-  its overview; it sends nothing about you, and its settings switch it off (**New versions**).
+  its overview; it sends nothing about you, and its settings switch it off (**New versions**). An
+  update from Spine downloads the zip from GitHub and needs what an install needs; a proxy set
+  only in macOS' network settings is not enough for uv.
 
 On Windows `spine-app` is a GUI program: it opens no console window and prints nothing in a
 terminal; what a start reports is in Spine's log. Installing, updating and removing Dr.Thimble was
-tried on Windows Server 2022 and 2025, not yet on Windows 10 or 11.
+tried on Windows Server 2022 and 2025, not yet on Windows 10 or 11; updating from Spine has not been
+run on Windows yet.
 
 ## A recommended memory setup
 

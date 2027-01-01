@@ -17,8 +17,12 @@ Colliculus it holds (`–`: a zip without Colliculus). Dr.Thimble itself has no 
 - The zip brings a third app, Colliculus, which finds the questions worth talking about in your chats.
   It is installed with Spine and Thalamus and stays off until you switch on **Start Colliculus with
   Spine** in Spine's settings (Data & instance).
-- A zip built without `--build` is marked as a build for development (`26k26p07.dev`); a Spine
-  installed from it does not look for new versions.
+- Spine can update all three apps with one click: it says when a newer zip is published, backs up
+  the data, installs and brings the former version back when that fails. For this the installers
+  keep a copy of themselves in Spine's instance folder (`updates/installer/`), and `install.sh`
+  also finds a uv from Homebrew when the shortcut's short `PATH` does not name it. The first zip
+  with this has to be installed by hand. A zip built without `--build` is marked as a build for
+  development (`26k26p07.dev`); a Spine installed from it does not look for new versions.
 - Thalamus' command is now `thal`; `thalamus` still runs.
 - The installers stop, before anything has changed, when the uv on the computer is older than
   0.13.0, and say how to update it. With an older one the install failed in a folder with a space

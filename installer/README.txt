@@ -58,7 +58,14 @@ If a company policy refuses to run the script, ask your IT.
 Linux: in a terminal, in this folder, run sh install.sh. There is no
 shortcut: start Spine with spine-app.
 
-Update: extract the new zip and run the same script again. It updates Spine,
+Update: when a newer version is published, Spine's overview offers "Update
+Dr.Thimble". It backs up your data, installs the new version and brings the
+former one back when that does not work. The backup holds your keys and lies in
+Spine's instance folder, updates/backup. The first version with this button has
+to be installed by hand.
+
+By hand, which makes no backup: extract the new zip and run the same script
+again. It updates Spine,
 Thalamus and Colliculus; your data stay. It quits all three and starts Spine;
 Thalamus and Colliculus start again with Spine when they are switched on there,
 one you started by hand you start again yourself.
@@ -68,13 +75,14 @@ in a terminal, on Windows install.cmd -Uninstall in a Command Prompt. It
 removes Spine, Thalamus, Colliculus and the shortcut Dr.Thimble (on Windows
 also %LOCALAPPDATA%\drthimble, where the shortcut's icon lies). uv and its
 Python stay. Your data stay in the instance folders spine, thalamus and
-colliculus; delete them yourself if you no longer need them. They lie in
+colliculus; delete them yourself if you no longer need them. The backup of the
+last update, with your keys, stays in spine/updates. The folders lie in
   macOS:    ~/Library/Application Support
   Windows:  %LOCALAPPDATA%
   Linux:    ~/.local/share (or $XDG_DATA_HOME)
 
 On Windows, Dr.Thimble was tried on Windows Server 2022 and 2025, not yet on
-Windows 10 or 11.
+Windows 10 or 11. Updating from Spine has not been run on Windows yet.
 
 Built from these commits (name them when you ask about this build):
   Spine      {spine_commit}

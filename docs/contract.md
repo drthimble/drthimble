@@ -99,6 +99,14 @@ Colliculus. A change to any of them on their side needs a change here:
   itself did not run (the installer stops and names `uv tool uninstall drthimble-spine`).
 - **`thal app --quit` and `colli app --quit`:** the same exit codes; a failure does not hold the
   installer up, it says so and goes on.
+- **`--backup-list`** (`spine-app --backup-list`, `thal app --backup-list`, `colli app
+  --backup-list`): what Spine's update saves of each app and puts back. rc 0 with one JSON object
+  on stdout, in ASCII, also without an instance (empty lists); it creates nothing. rc 2 with the
+  reason on stderr when the app cannot tell.
+  `{"version": 1, "build": "26k26p07", "databases": [...], "files": [...], "folders": [...]}`:
+  absolute paths, links resolved, only those that exist; `build` is the Dr.Thimble build of the
+  installed version, `null` without one. Spine takes no other `version`. A path that is missing
+  from the lists is not saved.
 - **Starting them by hand:** `thal app --include <spine.toml>` once, then `thal app`; the
   same with `colli app`. Thalamus adds the file to those it includes; Colliculus reads one Spine, so
   the last `--include` takes the place of the one before.
@@ -132,6 +140,27 @@ Colliculus. A change to any of them on their side needs a change here:
   its size and SHA-256, and the first paragraph of its text, which it shows as plain text. A change
   to `release.yml` that touches one of these needs a change there. It compares the builds as text,
   and only a build without `.dev` counts as installed from a release (`DEV_MARK` in `build_zip.py`).
-- **Instance folders**, which the installers name and never touch: on macOS
-  `spine`, `thalamus` and `colliculus` below `~/Library/Application Support`, on Linux below
-  `$XDG_DATA_HOME` (or `~/.local/share`), on Windows below `%LOCALAPPDATA%`.
+- **What Spine's update needs of the zip** (`spine_app/update_prepare.py`): the SHA-256 that GitHub
+  names for the asset (without one there is no update) and a size of at most 200 MB (500 MB
+  unpacked); one folder `DrThimble-<build>/` that holds the installer of the system, one wheel and
+  one `<part>-constraints.txt` per app and, on macOS and Windows, both icons of the shortcut.
+- **The kept installer:** after a successful install, `install.sh` and `install.ps1` copy
+  themselves, the wheels, the constraints, the icons and `README.txt` to `updates/installer/` in
+  Spine's instance, with `build.txt` (the build, one line). Spine offers an update only while that
+  build is its own, and runs that installer to bring the former version back. A copy that fails
+  does not fail the install. `--uninstall` removes this folder and nothing else of `updates/`.
+- **What Spine's helper expects of the installers** (`spine_app/update_helper.py`): run without
+  arguments (`/bin/sh install.sh`, or `powershell.exe -NoProfile -ExecutionPolicy Bypass -File
+  install.ps1`, not `install.cmd`, which waits for a key), without input, also from
+  `updates/installer/` or from the copy of it in a backup. They quit the apps, install all three,
+  start Spine at the end and exit with 0 only when that worked. The shortcut's app has only the
+  system's short `PATH`, so `install.sh` looks for uv in Homebrew's folders too, rather than
+  fetch a second one.
+- **What the helper calls besides:** `spine-app --quit`, `thal app --quit` and `colli app --quit`
+  (rc 0 before it copies data), `spine-app --url` (rc 0 within 60 s of the installer: Spine
+  answers) and `--backup-list` of all three (each `build` is the new one). The programs stay where
+  they were.
+- **Instance folders**, which the installers name and never touch, with one exception, the kept
+  installer in Spine's `updates/installer/` (above): on macOS `spine`, `thalamus` and `colliculus`
+  below `~/Library/Application Support`, on Linux below `$XDG_DATA_HOME` (or `~/.local/share`), on
+  Windows below `%LOCALAPPDATA%`.
