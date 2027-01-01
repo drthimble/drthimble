@@ -6,13 +6,14 @@ Colliculus it holds (`–`: a zip without Colliculus). Dr.Thimble itself has no 
 
 | Build | Spine | Thalamus | Colliculus | Notes |
 |---|---|---|---|---|
+| 27a01u52 | 2.3.0 | 2.1.2 | 0.1.0 | New: Colliculus finds the questions worth asking in your own AI chats, and your agent asks you. Spine says when a new version is out and updates all three apps with one click. Your chats are summarized once more after this update. See the changelogs of Spine, Thalamus and Colliculus. |
 | 26l30o11 | 2.2.0 | 2.1.1 | – | Agents see the context of a memory again with Hindsight 1.3.2 and later, and no more warning about a changed Hindsight. See Thalamus' changelog. |
 | 26l25n16 | 2.2.0 | 2.1.0 | – | Reads claude.ai's official export again when a chat has an attached file or an image; one Claude source takes every file of claude.ai, from any account. See Spine's changelog. |
 | 26l23t10 | 2.1.0 | 2.1.0 | – | Every wiki page names its author; pages of people and agents feed Spine's topic pages; proposals for a facts wiki (beta). From 2.0: see Spine's changelog. |
 | 26l23q09 | 2.0.0 | 2.0.1 | – | Security fix for Thalamus on Windows: a client with the right to write to a wiki could write outside it. |
 | 26l23n12 | 2.0.0 | 2.0.0 | – | First public release. |
 
-## Unreleased
+## 27a01u52 (2027-01-01)
 
 - The zip brings a third app, Colliculus, which finds the questions worth talking about in your chats.
   It is installed with Spine and Thalamus and stays off until you switch on **Start Colliculus with
