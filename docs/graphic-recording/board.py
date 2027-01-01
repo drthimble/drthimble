@@ -2,65 +2,16 @@
 
 from __future__ import annotations
 
-import math
 from pathlib import Path
 
-from pen import BLUE, GREY, INK, MINT, ORANGE, RED, VIOLET, Board
+from figures import Scene
+from pen import BLUE, GREY, INK, MINT, ORANGE, RED, VIOLET
 
-b = Board(1664, 1024)
+b = Scene(1664, 1024)
 T = 16  # smallest lettering
 
 
-def heading(s, x, y, c, size=34, anchor="l"):
-    return b.text(s, x, y, size, c=c, w=size * .15, nib=.7, sp=2.8, shadow="#23262b30", anchor=anchor)
-
-
-def note(s, x, y, c=INK, size=T, **k):
-    return b.text(s, x, y, size, c=c, **k)
-
-
-def bubble(x, y, w, h, tail, c=INK, fill="#ffffff"):
-    """Speech bubble; tail = (x, y) of its tip, below or above."""
-    tx, ty = tail
-    r, e = 14, y + h if ty > y else y
-    b.box(x + 4, y + 5, w, h, c="none", fill="#23262b22")
-    if ty > y:
-        p = [(x + r, y), (x + w - r, y), (x + w, y + r), (x + w, y + h - r), (x + w - r, y + h),
-             (x + w * .45, e), (tx, ty), (x + w * .25, e), (x + r, y + h), (x, y + h - r), (x, y + r)]
-    else:
-        p = [(x + r, y), (x + w * .25, e), (tx, ty), (x + w * .45, e), (x + w - r, y), (x + w, y + r),
-             (x + w, y + h - r), (x + w - r, y + h), (x + r, y + h), (x, y + h - r), (x, y + r)]
-    b.line(p, closed=True, smooth=False, fill=fill, c=c, w=3, amp=.6)
-
-
-def robot(x, y, s=1.0, c=INK, accent=MINT):
-    P = lambda u, v: (x + u * s, y + v * s)
-    b.line([P(0, -46), P(0, -62)], w=3, c=c)
-    b.circle(*P(0, -66), 5 * s, w=2.5, c=c, fill=accent)
-    b.box(*P(-32, -46), 64 * s, 46 * s, w=3.4, c=c, fill="#ffffff")
-    for u in (-13, 13):
-        b.circle(*P(u, -27), 5 * s, w=2.5, c=c, fill=c)
-    b.line([P(-12, -13), P(0, -8), P(12, -13)], w=3, c=c)
-    b.box(*P(-24, 6), 48 * s, 36 * s, w=3.4, c=c, fill="#ffffff")
-    b.line([P(-24, 14), P(-42, 26), P(-38, 38)], w=3.4, c=c)
-    b.line([P(24, 14), P(42, 26), P(38, 38)], w=3.4, c=c)
-    b.circle(*P(0, 24), 6 * s, w=2, c=c, fill=accent)
-
-
-def key(x, y, s=1.0, c=ORANGE):
-    b.circle(x, y, 9 * s, w=3.6, c=c, fill="#fff")
-    b.line([(x + 9 * s, y), (x + 36 * s, y)], w=3.6, c=c, amp=.3)
-    b.line([(x + 27 * s, y), (x + 27 * s, y + 9 * s)], w=3.6, c=c)
-    b.line([(x + 35 * s, y), (x + 35 * s, y + 9 * s)], w=3.6, c=c)
-
-
-def spark(x, y, r=9, c=ORANGE):
-    for a in range(4):
-        t = a * math.pi / 4 + .2
-        q = r if a % 2 == 0 else r * .6
-        b.line([(x - q * math.cos(t), y - q * math.sin(t)), (x + q * math.cos(t), y + q * math.sin(t))],
-               w=2.4, c=c, amp=0)
-
+heading, note, bubble, robot, key, spark = b.heading, b.note, b.bubble, b.robot, b.key, b.spark
 
 # ---------------------------------------------------------------- washes
 b.wash(225, 325, 205, 140, "#8d9aa5", op=.032)
@@ -233,88 +184,8 @@ note("your agent asks you:", 232, 506, c=BLUE, size=17)
 note("a new chat!", 232, 532, c=BLUE, size=17)
 
 # ---------------------------------------------------------------- Dr. Thimble
-X, Y = 880, 0
-COAT, SKIN = "#4a515b", "#fff6ec"
-
-
-def limb(pts, w=40, c=COAT):
-    d = pts
-    b.line(d, w=w + 7, c=INK, nib=0, amp=.4)
-    b.line(d, w=w, c=c, nib=0, amp=0)
-
-
-b.circle(X, 790, 130, 13, c="none", fill="#dfe3e1")
-# legs and shoes
-limb([(X - 34, 700), (X - 36, 768)], 38, "#8b939c")
-limb([(X + 34, 700), (X + 36, 768)], 38, "#8b939c")
-for s in (-1, 1):
-    b.line([(X + s * 14, 790), (X + s * 16, 770), (X + s * 50, 764), (X + s * 82, 778), (X + s * 82, 791)],
-           closed=True, fill=INK, w=3)
-# arms behind the body: hand on the hip, cup held up
-limb([(X - 88, 520), (X - 142, 574), (X - 138, 622), (X - 92, 650)])
-limb([(X + 88, 520), (X + 136, 568), (X + 150, 560), (X + 156, 506)])
-# body: round coat, open over an X-ray of his back
-b.line([(X - 62, 476), (X - 112, 536), (X - 126, 620), (X - 102, 694), (X - 40, 726), (X + 40, 726), (X + 102, 694),
-        (X + 126, 620), (X + 112, 536), (X + 62, 476)], closed=True, fill=COAT, w=4.4)
-b.line([(X - 44, 474), (X - 66, 548), (X - 70, 630), (X - 44, 712), (X, 722), (X + 44, 712), (X + 70, 630),
-        (X + 66, 548), (X + 44, 474)], closed=True, fill="#eafaf5", w=3.4)
-# ribs, then vertebrae with their wings
-for i, (v, n) in enumerate(((532, 42), (558, 50), (584, 52), (610, 48))):
-    for s in (-1, 1):
-        b.line([(X + s * 14, v), (X + s * n * .8, v + 4), (X + s * n, v + 17)], w=4, c="#a5dfcd", amp=.3)
-for i in range(8):
-    v, h = 502 + i * 25.5, 8.5 + i * .55
-    u = X + 7 * math.sin(i * .8)
-    for c, w in (("#086b53", 9.5), (MINT, 5)):  # wings first, then the block over them
-        for d in (-1, 1):
-            b.line([(u + d * h, v + 7), (u + d * (h + 9), v + 4), (u + d * (h + 17), v + 8)], w=w, c=c,
-                   nib=0, amp=0)
-    b.line([(u - h, v), (u, v - 2), (u + h, v), (u + h - 2, v + 8), (u + h, v + 16), (u, v + 18), (u - h, v + 16),
-            (u - h + 2, v + 8)], closed=True, fill=MINT, c="#086b53", w=2.4, amp=.2)
-    b.line([(u - h * .5, v + 5), (u + h * .4, v + 5)], w=2.4, c="#7fd8c0", amp=0)
-# hands
-b.circle(X - 92, 650, 20, w=3.6, fill=SKIN)
-for o in (-7, 1, 9):
-    b.line([(X - 90, 648 + o), (X - 76, 650 + o)], w=2.4, amp=0)
-# head
-b.circle(X, 408, 78, 74, w=4.4, fill=SKIN)
-b.circle(X - 48, 430, 13, 9, c="none", fill="#f9cfc0")
-b.circle(X + 52, 434, 13, 9, c="none", fill="#f9cfc0")
-b.line([(X - 76, 404), (X - 92, 400), (X - 92, 424), (X - 74, 426)], w=3.6, fill=SKIN)
-b.line([(X + 76, 404), (X + 92, 400), (X + 92, 424), (X + 74, 426)], w=3.6, fill=SKIN)
-b.circle(X - 27, 402, 4.5, 6.5, w=2, fill=INK)
-b.circle(X + 29, 402, 4.5, 6.5, w=2, fill=INK)
-b.line([(X - 42, 384), (X - 28, 376), (X - 14, 382)], w=4)
-b.circle(X + 29, 402, 22, w=6, c=MINT)
-b.line([(X + 50, 410), (X + 62, 446), (X + 52, 486), (X + 58, 520)], w=2.6, c=MINT)
-b.line([(X - 4, 410), (X + 8, 418), (X - 2, 424)], w=3)
-for s in (-1, 1):  # moustache
-    b.line([(X, 432), (X + s * 18, 427), (X + s * 38, 438), (X + s * 56, 424), (X + s * 50, 444), (X + s * 26, 450),
-            (X, 440)], closed=True, fill=INK, w=2)
-b.line([(X - 20, 456), (X, 467), (X + 20, 456)], w=3.6, c=RED)
-# bow tie
-for s in (-1, 1):
-    b.line([(X, 486), (X + s * 30, 472), (X + s * 31, 501)], closed=True, smooth=False, fill=INK, w=3)
-b.circle(X, 486, 7, w=2.6, fill=MINT)
-# hat, a little tilted, with the sign of Thalamus
-b.line([(X - 56, 346), (X - 64, 232), (X - 4, 222), (X + 58, 226), (X + 58, 340)], closed=True, smooth=False,
-       fill=INK, w=5)
-b.line([(X - 47, 250), (X - 42, 306)], w=5, c="#717985")
-b.line([(X - 58, 318), (X, 312), (X + 58, 314), (X + 58, 341), (X, 346), (X - 56, 347)], closed=True, smooth=False,
-       fill=MINT, w=3)
-b.line([(X - 104, 352), (X - 60, 340), (X, 339), (X + 62, 334), (X + 104, 340), (X + 64, 357), (X, 362), (X - 64, 363)],
-       closed=True, fill=INK, w=4)
-b.line([(X - 18, 284), (X - 14, 264), (X, 256), (X + 14, 264), (X + 18, 284)], w=4, c="#ffffff")
-b.line([(X, 286), (X, 300)], w=4, c="#ffffff")
-b.circle(X, 275, 4, w=2, c=MINT, fill=MINT)
-# cup of coffee
-b.line([(X + 132, 462), (X + 136, 500), (X + 176, 500), (X + 180, 460)], closed=True, smooth=False, fill="#ffffff", w=3.6)
-b.line([(X + 180, 470), (X + 196, 472), (X + 192, 490), (X + 178, 490)], w=3.6)
-for o in (146, 164):
-    b.line([(X + o, 450), (X + o + 6, 440), (X + o - 2, 430), (X + o + 5, 418)], w=2.8, c=GREY)
-b.circle(X + 156, 510, 19, 16, w=3.6, fill=SKIN)
-for o in (-8, 0, 8):
-    b.line([(X + 156 + o, 502), (X + 156 + o, 512)], w=2.2, amp=0)
+X = 880
+b.gentleman(X)
 # the names are the anatomy
 b.line([(X - 26, 270), (X - 90, 268), (X - 124, 282)], w=2.6, c=MINT)
 note("the gate", X - 196, 306, c=MINT, size=17)
