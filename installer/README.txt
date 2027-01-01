@@ -83,7 +83,8 @@ last update, with your keys, stays in spine/updates. The folders lie in
   Linux:    ~/.local/share (or $XDG_DATA_HOME)
 
 On Windows, Dr.Thimble was tried on Windows Server 2022 and 2025, not yet on
-Windows 10 or 11. Updating from Spine has not been run on Windows yet.
+Windows 10 or 11. Updating from Spine has run on Windows only in the automatic
+tests on GitHub.
 
 Built from these commits (name them when you ask about this build):
   Spine      {spine_commit}

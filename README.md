@@ -151,8 +151,8 @@ script says how to add it.
 
 On Windows `spine-app` is a GUI program: it opens no console window and prints nothing in a
 terminal; what a start reports is in Spine's log. Installing, updating and removing Dr.Thimble was
-tried on Windows Server 2022 and 2025, not yet on Windows 10 or 11; updating from Spine has not been
-run on Windows yet.
+tried on Windows Server 2022 and 2025, not yet on Windows 10 or 11; updating from Spine has run there
+only in the automatic tests on GitHub.
 
 ### If an update fails
 

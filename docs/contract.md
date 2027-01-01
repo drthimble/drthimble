@@ -16,7 +16,7 @@ Colliculus. A change to any of them on their side needs a change here:
   (`uv tool install --force`, `uv tool uninstall`), with the commands `spine`, `spine-app`,
   `thal` and `colli`. `drthimble-thalamus` and `drthimble-colliculus` land beside them, the same
   programs under the names of their packages (for `uvx`); the installers do not use them.
-- **`thalamus` is the older name of `thal`** (up to Thalamus 2.1) and stays beside it: Spine, Colliculus
+- **`thalamus` is the older name of `thal`** (up to Thalamus 2.1.1) and stays beside it: Spine, Colliculus
   and the installers call it, since an installation from before has no `thal`. The docs name `thal`.
 - **One bin folder:** all tools land in the same uv tool bin folder (`uv tool dir --bin`). Spine's
   app finds `thalamus` and `colli`, and those find `spine-app`, next to its own program first,
