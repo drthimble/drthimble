@@ -1,7 +1,7 @@
 # Icons
 
 The icon of the shortcut is the day icon `icon/drthimble-day.svg` (mint), or on request
-(`--icon night`, `-Icon night`, see [Install](../README.md#install)) the painted night logo
+(`--icon night`, `-Icon night`, see [The icon](install.md#the-icon)) the painted night logo
 `icon/drthimble-logo.svg`: an app icon does not change with the system's mode.
 `installer/drthimble.icns` (macOS) and `installer/drthimble.ico` (Windows) are built from the day
 icon, `installer/drthimble-night.icns` and `installer/drthimble-night.ico` from the night logo
