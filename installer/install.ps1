@@ -423,7 +423,8 @@ function Save-Installer([string[]]$Files) {
         $null = New-Item -ItemType Directory -Force -Path ([IO.Path]::GetDirectoryName($kept))
         # A former run that was cut off between the two moves below left only installer.old.
         if (-not (Test-Path -LiteralPath $kept) -and (Test-Path -LiteralPath $old)) {
-            Move-Item -LiteralPath $old -Destination $kept
+            # Not Move-Item, which puts a folder into a target that is there instead of failing.
+            [IO.Directory]::Move($old, $kept)
         }
         foreach ($path in $new, $old) {
             if (Test-Path -LiteralPath $path) {
@@ -443,13 +444,13 @@ function Save-Installer([string[]]$Files) {
         # Without BOM: under 5.1, Set-Content and Out-File write the ANSI code page, UTF-16 or a BOM.
         [IO.File]::WriteAllText((Join-Path $new 'build.txt'), ($drthimbleBuild + "`n"), (New-Object System.Text.UTF8Encoding $false))
         if (Test-Path -LiteralPath $kept) {
-            Move-Item -LiteralPath $kept -Destination $old
+            [IO.Directory]::Move($kept, $old)
         }
         try {
-            Move-Item -LiteralPath $new -Destination $kept
+            [IO.Directory]::Move($new, $kept)
         } catch {
             if (Test-Path -LiteralPath $old) {
-                Move-Item -LiteralPath $old -Destination $kept
+                [IO.Directory]::Move($old, $kept)
             }
             throw
         }

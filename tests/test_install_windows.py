@@ -317,12 +317,13 @@ def test_ps1_keeps_the_installer_after_the_install_and_before_the_start():
 def test_ps1_swaps_the_kept_installer_only_when_the_copy_is_whole():
     save = _function_body("Save-Installer")
     steps = ["Copy-Item -LiteralPath $file -Destination $new", "'build.txt'",
-             "Move-Item -LiteralPath $kept -Destination $old",
-             "Move-Item -LiteralPath $new -Destination $kept"]
+             "[IO.Directory]::Move($kept, $old)", "[IO.Directory]::Move($new, $kept)"]
     at = [save.index(step) for step in steps]
     assert at == sorted(at)
     # A second move that fails brings the former one back.
-    assert "Move-Item -LiteralPath $old -Destination $kept" in save[at[-1]:]
+    assert "[IO.Directory]::Move($old, $kept)" in save[at[-1]:]
+    # Move-Item would put the folder into a target that is there, instead of failing.
+    assert "Move-Item" not in save
     # Run from the kept folder itself, it does nothing.
     assert save.index("if (Test-RunsFrom $kept) {") < save.index("New-Item")
 

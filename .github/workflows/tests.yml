@@ -40,8 +40,21 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           version: "0.14.0"  # the uv the installers fetch
+      # The update from within Spine runs for real on Windows, with Spine's own helper.
+      - name: Spine, for its update helper
+        if: runner.os == 'Windows'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: drthimble/spine
+          ref: develop
+          path: .spine
+          sparse-checkout: |
+            spine
+            spine_app
       # Dr.Thimble has no dependencies of its own and keeps no uv.lock (git-ignored).
       - name: Tests
+        env:
+          SPINE_CHECKOUT: .spine
         run: uv run --with pytest pytest -q
 
   lint:
