@@ -300,7 +300,7 @@ def test_ps1_uninstall_removes_the_icon_folder():
 
 def test_ps1_keeps_the_installer_after_the_install_and_before_the_start():
     install = _function_body("Install-DrThimble")
-    kept_at = install.index("Save-Installer $uv @(")
+    kept_at = install.index("Save-Installer @(")
     assert install.index("New-Shortcut $lnk ") < kept_at < install.index("Start-Process -FilePath $app ")
     # The files it installed from, named one by one: never the whole folder.
     call = install[kept_at:install.index(")", kept_at)]
@@ -316,15 +316,15 @@ def test_ps1_keeps_the_installer_after_the_install_and_before_the_start():
 
 def test_ps1_swaps_the_kept_installer_only_when_the_copy_is_whole():
     save = _function_body("Save-Installer")
-    steps = ["Copy-Item -LiteralPath $file -Destination $new", "'build.txt'", "Write-PathFile $new $Uv",
+    steps = ["Copy-Item -LiteralPath $file -Destination $new", "'build.txt'",
              "Move-Item -LiteralPath $kept -Destination $old",
              "Move-Item -LiteralPath $new -Destination $kept"]
     at = [save.index(step) for step in steps]
     assert at == sorted(at)
     # A second move that fails brings the former one back.
     assert "Move-Item -LiteralPath $old -Destination $kept" in save[at[-1]:]
-    # Run from the kept folder itself, only path.txt is written, before anything is removed.
-    assert save.index("Write-PathFile $kept $Uv") < save.index("Remove-Item")
+    # Run from the kept folder itself, it does nothing.
+    assert save.index("if (Test-RunsFrom $kept) {") < save.index("New-Item")
 
 
 def test_ps1_an_installer_that_cannot_be_kept_does_not_fail_the_install():
@@ -335,14 +335,12 @@ def test_ps1_an_installer_that_cannot_be_kept_does_not_fail_the_install():
     assert save.index("try {") < save.index("New-Item") < save.rindex("} catch {")
 
 
-def test_ps1_writes_the_kept_texts_as_utf8_without_bom():
+def test_ps1_writes_the_kept_build_without_bom():
     # Set-Content and Out-File of 5.1 write the ANSI code page, UTF-16 or a BOM.
     code = "\n".join(_code_lines())
-    assert "[IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding $false))" in (
-        _function_body("Write-Utf8"))
+    assert ("[IO.File]::WriteAllText((Join-Path $new 'build.txt'), ($drthimbleBuild + \"`n\"), "
+            "(New-Object System.Text.UTF8Encoding $false))") in _function_body("Save-Installer")
     assert "Set-Content" not in code and "Out-File" not in code
-    path_file = _function_body("Write-PathFile")
-    assert "$env:PATH" in path_file and "$folder + ';' + $value" in path_file
 
 
 def test_ps1_uninstall_removes_the_kept_installer_and_no_backup():

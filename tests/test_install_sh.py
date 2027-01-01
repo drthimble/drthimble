@@ -31,6 +31,9 @@ COMPANIONS = [("Thalamus", "thalamus", THALAMUS_WHEEL), ("Colliculus", "colli", 
 FULL_NAME = "Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 # The one minor version every install pins; build_zip.py checks its value against the projects.
 INSTALLER_PYTHON = re.search(r"--python '([^']*)'", SCRIPT.read_text(encoding="utf-8")).group(1)
+# The line of install.sh that names the package managers' folders for uv. The kit puts a folder of
+# its own there, as this computer may have a real uv in them.
+MORE_FOLDERS = re.compile(r"^uv_more_folders=.*$", re.MULTILINE)
 # Windows has install.ps1 (test_install_windows.py).
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="install.sh is for macOS and Linux")
 darwin_only = pytest.mark.skipif(sys.platform != "darwin", reason="the shortcut is macOS-only")
@@ -47,6 +50,7 @@ class Kit:
     zipdir: Path        # the unpacked zip: install.sh and the wheel, with a space in its name
     stubs: Path         # first on PATH
     templates: Path     # stubs that uv and curl install, not on PATH
+    brew: Path          # stands for the folders of Homebrew (uv_more_folders), not on PATH
 
     @property
     def bin(self) -> Path:
@@ -106,11 +110,16 @@ def kit(tmp_path) -> Kit:
     zipdir = tmp_path / f"dr thimble {BUILD}"
     stubs = tmp_path / "stubs"
     templates = tmp_path / "templates"
-    for folder in (home, zipdir, stubs, templates):
+    brew = tmp_path / "brew"
+    for folder in (home, zipdir, stubs, templates, brew):
         folder.mkdir()
-    # As build_zip.py puts it into the zip: with the placeholder filled in.
-    (zipdir / "install.sh").write_bytes(
-        SCRIPT.read_bytes().replace(b"{build}", BUILD.encode("ascii")))
+    # As build_zip.py puts it into the zip, with the placeholder filled in; and never with the real
+    # folders of Homebrew, whose uv a test would run.
+    text, replaced = MORE_FOLDERS.subn(lambda _: f"uv_more_folders='{brew}'",
+                                       SCRIPT.read_text(encoding="utf-8"))
+    assert replaced == 1, f"install.sh has {replaced} lines uv_more_folders=, expected one"
+    assert "brew/bin" not in text and "/usr/local/bin" not in text, "a real folder is left"
+    (zipdir / "install.sh").write_text(text.replace("{build}", BUILD), encoding="utf-8")
     shutil.copy(ICNS, zipdir / "drthimble.icns")
     shutil.copy(NIGHT_ICNS, zipdir / "drthimble-night.icns")
     for name in (WHEEL, THALAMUS_WHEEL, COLLICULUS_WHEEL, *CONSTRAINTS):
@@ -183,7 +192,7 @@ printf '%s\\n' "open $*" >> "$HOME/calls.log"
 for last in "$@"; do :; done
 exec "$last/Contents/MacOS/DrThimble"
 """)
-    return Kit(home=home, zipdir=zipdir, stubs=stubs, templates=templates)
+    return Kit(home=home, zipdir=zipdir, stubs=stubs, templates=templates, brew=brew)
 
 
 def test_install_runs_the_steps_in_order(kit):
@@ -764,10 +773,9 @@ def _snapshot(folder: Path) -> dict[str, bytes]:
 def test_an_install_keeps_its_own_files_for_the_way_back(kit):
     assert kit.run().returncode == 0
     names = {p.name for p in kept(kit).iterdir()}
-    assert {WHEEL, THALAMUS_WHEEL, COLLICULUS_WHEEL, *CONSTRAINTS, "install.sh", "build.txt",
-            "path.txt"} <= names
+    assert {WHEEL, THALAMUS_WHEEL, COLLICULUS_WHEEL, *CONSTRAINTS, "install.sh",
+            "build.txt"} <= names
     assert (kept(kit) / "build.txt").read_text() == f"{BUILD}\n"
-    assert (kept(kit) / "path.txt").read_text() == f"{kit.stubs}:/usr/bin:/bin\n"
     assert stat.S_IMODE(kept(kit).parent.stat().st_mode) == 0o700
     # Nothing of the way there is left.
     assert [p.name for p in kept(kit).parent.iterdir()] == ["installer"]
@@ -782,7 +790,7 @@ def test_only_the_files_of_the_zip_are_kept(kit):
     assert kit.run().returncode == 0
     files = {WHEEL, THALAMUS_WHEEL, COLLICULUS_WHEEL, *CONSTRAINTS, "install.sh", "drthimble.icns",
              "drthimble-night.icns", *rest}
-    assert set(_snapshot(kept(kit))) == files | {"build.txt", "path.txt"}
+    assert set(_snapshot(kept(kit))) == files | {"build.txt"}
     for name in files:
         assert (kept(kit) / name).read_bytes() == (kit.zipdir / name).read_bytes()
 
@@ -814,11 +822,11 @@ def test_an_updates_folder_others_can_read_becomes_private(kit):
 def test_the_kept_installer_can_be_run_itself(kit):
     kit.run()
     before = _snapshot(kept(kit))
-    out = kit.run(script=str(kept(kit) / "install.sh"), env={"PATH": f"{kit.stubs}:/bin:/usr/bin"})
+    out = kit.run(script=str(kept(kit) / "install.sh"))
     assert out.returncode == 0, out.stderr
     assert (kept(kit) / WHEEL).is_file()
-    # Only the PATH is written anew.
-    assert _snapshot(kept(kit)) == {**before, "path.txt": f"{kit.stubs}:/bin:/usr/bin\n".encode()}
+    assert "could not keep" not in out.stdout
+    assert _snapshot(kept(kit)) == before
 
 
 def test_a_failed_install_keeps_the_former_installer(kit):
@@ -888,22 +896,32 @@ exec /bin/cp "$@"
     assert _snapshot(kept(kit)) == before
 
 
-def test_uv_beside_the_path_goes_first_in_path_txt(kit):
-    # As an app started from the shortcut would miss it: its PATH has the system's folders only.
+def test_a_uv_from_homebrew_is_found_without_path(kit):
+    # An app started from the shortcut has only the system's short PATH: the installer it runs for
+    # an update must not fetch a second uv.
+    (kit.stubs / "uv").rename(kit.brew / "uv")
+    out = kit.run()
+    assert out.returncode == 0, out.stderr
+    calls = kit.wait_for_start()
+    assert kit.install_call in calls
+    assert not any(c.startswith("curl") for c in calls), calls
+    assert "uv is missing" not in out.stdout
+    assert f'run "{kit.brew}/uv" tool update-shell' in out.stdout
+
+
+def test_the_uv_of_the_official_installer_comes_before_homebrews(kit):
     kit.bin.mkdir(parents=True)
     (kit.stubs / "uv").rename(kit.bin / "uv")
-    assert kit.run().returncode == 0
-    assert (kept(kit) / "path.txt").read_text() == f"{kit.bin}:{kit.stubs}:/usr/bin:/bin\n"
-    # Run with that PATH, it does not grow.
-    assert kit.run(env={"PATH": f"{kit.stubs}:/usr/bin:/bin:{kit.bin}/"}).returncode == 0
-    assert (kept(kit) / "path.txt").read_text() == f"{kit.stubs}:/usr/bin:/bin:{kit.bin}/\n"
+    _write_stub(kit.brew / "uv", 'echo "brew uv" >> "$HOME/calls.log"\nexit 99\n')
+    out = kit.run()
+    assert out.returncode == 0, out.stderr
+    assert "brew uv" not in kit.wait_for_start()
 
 
-def test_path_txt_holds_folders_with_spaces_and_umlauts(kit):
-    odd = kit.home / "Bücher & Co"
-    odd.mkdir()
-    assert kit.run(env={"PATH": f"{odd}:{kit.stubs}:/usr/bin:/bin"}).returncode == 0
-    assert (kept(kit) / "path.txt").read_bytes() == f"{odd}:{kit.stubs}:/usr/bin:/bin\n".encode()
+def test_install_sh_names_the_folders_of_homebrew():
+    # Apple silicon, Intel, Linux. The kit replaces them, so only this test sees them.
+    [line] = MORE_FOLDERS.findall(SCRIPT.read_text(encoding="utf-8"))
+    assert line == "uv_more_folders='/opt/homebrew/bin /usr/local/bin /home/linuxbrew/.linuxbrew/bin'"
 
 
 def test_uninstall_removes_the_kept_installer_and_no_backup(kit):

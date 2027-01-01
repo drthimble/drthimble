@@ -18,6 +18,10 @@ uv_installer="https://astral.sh/uv/0.14.0/install.sh"
 # install from a folder with a space in its name; a much older one knows only pre-releases of
 # Python 3.14, with which the install ends well but Thalamus and Colliculus do not run.
 uv_min_minor=13
+# Where Homebrew puts uv (Apple silicon, Intel, Linux), separated by spaces: an app started from the
+# shortcut has only the system's short PATH, and the installer it runs for an update would miss that
+# uv and fetch a second one.
+uv_more_folders='/opt/homebrew/bin /usr/local/bin /home/linuxbrew/.linuxbrew/bin'
 full_name="Dr. Thaddeus C. Thimble's Marvellous Remembering Engine"
 app_bundle="$HOME/Applications/DrThimble.app"
 # The icon the shortcut gets: day or night, from --icon; empty keeps the one it has (choose_icon).
@@ -132,12 +136,12 @@ need_git() {
 
 # Sets uv to the uv where its official installer puts it, as install.ps1 looks for it:
 # $UV_INSTALL_DIR (or its bin), else $XDG_BIN_HOME, else $XDG_DATA_HOME/../bin, else
-# ~/.local/bin; older installers used ~/.cargo/bin. Only set variables count. Sets it empty when
-# there is none.
+# ~/.local/bin; older installers used ~/.cargo/bin. Only set variables count. After these come the
+# folders of Homebrew ($uv_more_folders). Sets it empty when there is none.
 find_installed_uv() {
     for dir in ${UV_INSTALL_DIR:+"$UV_INSTALL_DIR" "$UV_INSTALL_DIR/bin"} \
         ${XDG_BIN_HOME:+"$XDG_BIN_HOME"} ${XDG_DATA_HOME:+"$XDG_DATA_HOME/../bin"} \
-        "$HOME/.local/bin" "$HOME/.cargo/bin"; do
+        "$HOME/.local/bin" "$HOME/.cargo/bin" $uv_more_folders; do
         if [ -x "$dir/uv" ]; then
             uv="$dir/uv"
             return 0
@@ -350,31 +354,18 @@ kept_dir() {
     printf '%s\n' "$(instance_dir spine)/updates/installer"
 }
 
-# Writes path.txt into the folder $1: the PATH of this run, with uv's folder before it when it is
-# not on it. An app started from the shortcut has only the system's short PATH; with it alone, the
-# kept installer would miss an uv from Homebrew and fetch a second one.
-write_path_file() {
-    uv_dir=$(CDPATH= cd -- "$(dirname -- "$uv")" && pwd) || return 1
-    case ":$PATH:" in
-        *":$uv_dir:"* | *":$uv_dir/:"*) uv_path=$PATH ;;
-        *) uv_path=$uv_dir:$PATH ;;
-    esac
-    printf '%s\n' "$uv_path" >"$1/path.txt.new" && mv -f "$1/path.txt.new" "$1/path.txt"
-}
-
-# Copies the files this script installed from to $kept, with build.txt and path.txt: only those by
-# name, as the zip may have been unpacked right into Downloads. The copy is made beside the former
-# one and takes its place once it is whole. Every step ends it by itself: set -e does not apply in
-# a function whose result is asked for.
+# Copies the files this script installed from to $kept, with build.txt: only those by name, as the
+# zip may have been unpacked right into Downloads. The copy is made beside the former one and takes
+# its place once it is whole. Every step ends it by itself: set -e does not apply in a function
+# whose result is asked for.
 store_installer() {
+    # Run from there: nothing to do. -ef: the same folder, however either path is spelled.
+    if [ "$here" -ef "$kept" ]; then
+        return 0
+    fi
     umask 077
     updates=${kept%/*}
     mkdir -p "$updates" && chmod 700 "$updates" || return 1
-    # -ef: the same folder, however either path is spelled.
-    if [ "$here" -ef "$kept" ]; then
-        write_path_file "$kept"
-        return
-    fi
     # A former run that was cut off between the two moves below left only installer.old.
     if [ ! -e "$kept" ] && [ -e "$kept.old" ]; then
         mv "$kept.old" "$kept" || return 1
@@ -390,7 +381,6 @@ store_installer() {
         cp "$here/$name" "$kept.new/" || return 1
     done
     printf '%s\n' "$drthimble_build" >"$kept.new/build.txt" || return 1
-    write_path_file "$kept.new" || return 1
     if [ -e "$kept" ]; then
         mv "$kept" "$kept.old" || return 1
     fi

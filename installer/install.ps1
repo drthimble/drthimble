@@ -407,40 +407,20 @@ function Test-RunsFrom([string]$Folder) {
     [IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\') -ieq [IO.Path]::GetFullPath($Folder).TrimEnd('\')
 }
 
-# UTF-8 without BOM: under 5.1, Set-Content and Out-File write the ANSI code page, UTF-16 or a BOM.
-function Write-Utf8([string]$Path, [string]$Text) {
-    [IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding $false))
-}
-
-# Writes path.txt into $Folder: the PATH of this run, with uv's folder before it when it is not on
-# it. The app may run with another PATH, with which the kept installer would miss this uv and fetch
-# a second one.
-function Write-PathFile([string]$Folder, [string]$Uv) {
-    $uvDir = [IO.Path]::GetDirectoryName($Uv).TrimEnd('\')
-    $value = $env:PATH
-    $entries = @($value.Split(';') | ForEach-Object { $_.TrimEnd('\') })
-    if ($entries -notcontains $uvDir) {
-        $value = $uvDir + ';' + $value
-    }
-    $path = Join-Path $Folder 'path.txt'
-    Write-Utf8 ($path + '.new') ($value + "`n")
-    Move-Item -LiteralPath ($path + '.new') -Destination $path -Force
-}
-
 # Keeps the files this script installed from ($Files: the wheels and constraints; the others by
-# name, as the zip may have been unpacked right into Downloads), with build.txt and path.txt. The
-# copy is made beside the former one and takes its place once it is whole. The install has worked
-# by now, so a failure is one line with the reason, no more.
-function Save-Installer([string]$Uv, [string[]]$Files) {
+# name, as the zip may have been unpacked right into Downloads), with build.txt. The copy is made
+# beside the former one and takes its place once it is whole. The install has worked by now, so a
+# failure is one line with the reason, no more.
+function Save-Installer([string[]]$Files) {
     $kept = Get-KeptInstallerDir
     $new = $kept + '.new'
     $old = $kept + '.old'
     try {
-        $null = New-Item -ItemType Directory -Force -Path ([IO.Path]::GetDirectoryName($kept))
+        # Run from there: nothing to do.
         if (Test-RunsFrom $kept) {
-            Write-PathFile $kept $Uv
             return
         }
+        $null = New-Item -ItemType Directory -Force -Path ([IO.Path]::GetDirectoryName($kept))
         # A former run that was cut off between the two moves below left only installer.old.
         if (-not (Test-Path -LiteralPath $kept) -and (Test-Path -LiteralPath $old)) {
             Move-Item -LiteralPath $old -Destination $kept
@@ -460,8 +440,8 @@ function Save-Installer([string]$Uv, [string[]]$Files) {
         foreach ($file in $Files) {
             Copy-Item -LiteralPath $file -Destination $new
         }
-        Write-Utf8 (Join-Path $new 'build.txt') ($drthimbleBuild + "`n")
-        Write-PathFile $new $Uv
+        # Without BOM: under 5.1, Set-Content and Out-File write the ANSI code page, UTF-16 or a BOM.
+        [IO.File]::WriteAllText((Join-Path $new 'build.txt'), ($drthimbleBuild + "`n"), (New-Object System.Text.UTF8Encoding $false))
         if (Test-Path -LiteralPath $kept) {
             Move-Item -LiteralPath $kept -Destination $old
         }
@@ -479,9 +459,11 @@ function Save-Installer([string]$Uv, [string[]]$Files) {
         }
     } catch {
         Say "could not keep this installer in $($kept): $($_.Exception.Message -replace '\s+', ' ')"
-        if (Test-Path -LiteralPath $new) {
-            Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
-        }
+        try {
+            if (Test-Path -LiteralPath $new) {
+                Remove-Item -LiteralPath $new -Recurse -Force
+            }
+        } catch { }
     }
 }
 
@@ -572,7 +554,7 @@ function Install-DrThimble([string]$Choice) {
     }
     Copy-Item -LiteralPath $icon -Destination $iconCopy -Force
     New-Shortcut $lnk $app $bin $iconCopy
-    Save-Installer $uv @($wheel.FullName, $thalamusWheel.FullName, $colliculusWheel.FullName, $constraints, $thalamusConstraints, $colliculusConstraints)
+    Save-Installer @($wheel.FullName, $thalamusWheel.FullName, $colliculusWheel.FullName, $constraints, $thalamusConstraints, $colliculusConstraints)
 
     Say 'starting Spine'
     Start-Process -FilePath $app -WorkingDirectory $bin

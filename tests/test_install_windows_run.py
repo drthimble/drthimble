@@ -136,15 +136,11 @@ def test_install_update_and_uninstall(tmp_path):
         # It keeps the files it installed from, and nothing else of the folder.
         sources = {p.name for p in zipdir.iterdir()} - {"holiday.txt"}
         assert "could not keep" not in out.stdout
-        assert {p.name for p in kept.iterdir()} == sources | {"build.txt", "path.txt"}
+        assert {p.name for p in kept.iterdir()} == sources | {"build.txt"}
         for name in sources:
             assert (kept / name).read_bytes() == (zipdir / name).read_bytes()
         # The build is a placeholder here: only build_zip.py fills it in.
         assert (kept / "build.txt").read_bytes() == b"{build}\n"
-        path_txt = (kept / "path.txt").read_bytes().decode("utf-8")
-        assert path_txt.endswith("\n") and path_txt.count("\n") == 1
-        folders = [Path(p) for p in path_txt.strip().split(";") if p]
-        assert not path_txt.startswith("\ufeff") and any((p / "uv.exe").is_file() for p in folders)
         assert [p.name for p in kept.parent.iterdir()] == ["installer"]
 
         (kept / "drthimble_spine-1.0.0-py3-none-any.whl").write_bytes(b"")
@@ -152,16 +148,15 @@ def test_install_update_and_uninstall(tmp_path):
         assert out.returncode == 0, out.stdout + out.stderr
         assert calls() == ["spine-app --quit", "thalamus app --quit", "colli app --quit", "spine-app"]
         assert [p.name for p in icons.iterdir()] == ["drthimble-night.ico"]
-        assert {p.name for p in kept.iterdir()} == sources | {"build.txt", "path.txt"}
+        assert {p.name for p in kept.iterdir()} == sources | {"build.txt"}
         assert [p.name for p in kept.parent.iterdir()] == ["installer"]
 
         # The kept one runs itself: the way back of an update that failed.
-        (kept / "path.txt").unlink()
         out = run("cmd.exe", "/d", "/c", str(kept / "install.cmd"))
         assert out.returncode == 0, out.stdout + out.stderr
         assert "could not keep" not in out.stdout
         assert calls()[-1] == "spine-app"
-        assert (kept / "path.txt").read_bytes().decode("utf-8") == path_txt
+        assert {p.name for p in kept.iterdir()} == sources | {"build.txt"}
         backup = kept.parent / "backup"
         backup.mkdir()
 
