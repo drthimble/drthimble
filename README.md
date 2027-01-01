@@ -166,7 +166,8 @@ It lies in the folder of the backup, `updates/backup-<new build>/`, in Spine's i
 
 The command installs the former version with its data and **replaces everything that came after the
 backup**. The last resort: install the former zip from the
-[releases page](https://github.com/drthimble/drthimble/releases) by hand; your data stay. Details:
+[releases page](https://github.com/drthimble/drthimble/releases) by hand; your data stay as they are
+then, they are not put back to the backup. Details:
 [Updating with one click](https://github.com/drthimble/spine/blob/main/docs/update.md#if-the-update-fails).
 
 ## A recommended memory setup
