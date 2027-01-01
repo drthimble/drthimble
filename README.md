@@ -198,6 +198,28 @@ person's page and rank last in the topic pages.
 Once the home wiki has some chats, switch on Colliculus: it finds the questions you keep coming
 back to, and an agent with access to these layers looks there before it asks you.
 
+## Share what you choose
+
+**Your memory stays yours. Your team gets what you approve.** Everyone runs a Dr.Thimble of their own,
+with their own log and their own wiki. What a team shares is one more wiki, in git on your Forgejo,
+GitLab or GitHub.
+
+- **You approve each chat.** You pick the tags that may go to the team; with the approval set to manual,
+  each chat waits for your yes, and you see first exactly what the team would get.
+- **Summaries, not chats.** The team wiki gets the summary of a chat, never the chat itself. Correct it
+  in your own wiki, and the team's copy follows with the next run.
+- **Signed.** Every page names its author. One member's Spine writes the topic pages from everyone's
+  summaries, and lists where they disagree.
+- **Every agent reads it.** In Thalamus the team wiki is a source like any other, with rights per agent.
+
+You can take a chat back: rejecting it removes its file from the team wiki. Git's history and the clones of
+the others keep what was there, so look before you approve.
+
+How to set it up: [a shared wiki](https://github.com/drthimble/spine/blob/main/docs/wiki-sharing.md#a-shared-wiki).
+A Hindsight bank can be shared
+[the same way](https://github.com/drthimble/spine/blob/main/docs/sinks.md#sharing-chats-with-a-team-bank);
+it gets whole chats unless you set it to summaries.
+
 ## Documentation
 
 For maintainers:
