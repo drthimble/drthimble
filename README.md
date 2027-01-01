@@ -6,9 +6,15 @@ Claude and other AI tools, [Thalamus](https://github.com/drthimble/thalamus) let
 clients look things up in them, and [Colliculus](https://github.com/drthimble/colliculus) finds the
 questions in them worth talking about. No Python setup needed.
 
-[![A tour of Spine's app: approve a chat for a shared wiki, confirm an edit Spine proposes, and the topic page it writes](https://raw.githubusercontent.com/drthimble/spine/main/docs/images/spine-tour.gif)](https://github.com/drthimble/spine/blob/main/docs/spine-tour.md)
+[![How Dr. Thimble remembers: you chat, Spine collects, two memories keep it, Thalamus is the gate, your agents answer, and Colliculus finds what you left open](docs/graphic-recording/how-dr-thimble-remembers.png)](docs/graphic-recording/how-dr-thimble-remembers.png)
+
+<details>
+<summary><b>See it run:</b> approve a chat for a shared wiki, confirm an edit Spine proposes, and read the topic page it writes</summary>
+<br>
+<a href="https://github.com/drthimble/spine/blob/main/docs/spine-tour.md"><img src="https://raw.githubusercontent.com/drthimble/spine/main/docs/images/spine-tour.gif" alt="A tour of Spine's app: approve a chat for a shared wiki, confirm an edit Spine proposes, and the topic page it writes"></a>
 
 Too fast? [The same tour, step by step](https://github.com/drthimble/spine/blob/main/docs/spine-tour.md).
+</details>
 
 In full: Dr. Thaddeus C. Thimble's Marvellous Remembering Engine. It runs on macOS and Windows,
 and on Linux without a shortcut.
@@ -203,6 +209,8 @@ back to, and an agent with access to these layers looks there before it asks you
 **Your memory stays yours. Your team gets what you approve.** Everyone runs a Dr.Thimble of their own,
 with their own log and their own wiki. What a team shares is one more wiki, in git on your Forgejo,
 GitLab or GitHub.
+
+[![How a team remembers: everyone keeps their own chats, approves single ones for the team wiki, and the agents of all of them read it](docs/graphic-recording/how-a-team-remembers.png)](docs/graphic-recording/how-a-team-remembers.png)
 
 - **You approve each chat.** You pick the tags that may go to the team; with the approval set to manual,
   each chat waits for your yes, and you see first exactly what the team would get.
