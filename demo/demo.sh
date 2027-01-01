@@ -105,7 +105,7 @@ setup)
     git -C "$DEMO_DIR/wikis/$w" add -A
     git -C "$DEMO_DIR/wikis/$w" -c user.name="Demo User" -c user.email=demo@example.com commit -qm "My pages"
   done
-  spine spine run --enrich
+  spine spine run --enrich || true  # a refused topic page is a failure too, see below
   # A small model names one topic in two ways at first; with the labels of the first run in
   # its vocabulary, a second enrichment brings them together, and relabel moves the chat files.
   spine spine enrich --all

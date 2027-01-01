@@ -213,7 +213,7 @@ def settings(tour: Tour, base: str, demo: Path) -> None:
     tour.unfold(page.locator("#source-new > summary"))
     # The list of a <select> is no part of the page's picture: show it as a box instead.
     page.locator("#source-new select[name=format]").evaluate(
-        "e => { e.size = e.options.length; e.style.height = 'auto'; e.style.backgroundImage = 'none' }")
+        "e => { e.size = e.querySelectorAll('option, optgroup').length; e.style.height = 'auto'; e.style.backgroundImage = 'none' }")
     tour.say("Claude, Claude Code, ChatGPT, OpenWebUI and more", 3)
 
     tour.go(f"{base}/settings/processing", "Processing: your tags and your language model", 1.5)
@@ -233,7 +233,7 @@ def settings(tour: Tour, base: str, demo: Path) -> None:
     tour.unfold(tour.fold("Hindsight").locator("details.edit > summary").nth(1))
     tour.show(tour.card("Hindsight"), "Banks: whole chats or summaries, by tag, automatic or approved by you", 4)
 
-    tour.go(f"{base}/settings/data", "Backup, restore, and Thalamus for your AI clients", 1)
+    tour.go(f"{base}/settings/data", "Backup and restore, and the companion apps Thalamus and Colliculus", 1)
     tour.unfold(tour.card("Backup"))
     tour.shot(3)
 
@@ -278,7 +278,8 @@ def answer(base: str, demo: Path, id: str, result: str, followups: list[str]) ->
 def colliculus(tour: Tour, base: str, demo: Path) -> None:
     page = tour.page
     enrich = tomllib.loads((demo / "colliculus" / "spine" / "spine.toml").read_text(encoding="utf-8"))["enrich"]
-    tour.secrets = [enrich["model"], urlsplit(enrich["base_url"]).hostname]
+    # Behind the forwarder the model's host is this computer's own, which the pages show for themselves.
+    tour.secrets = [enrich["model"], *({urlsplit(enrich["base_url"]).hostname} - {"127.0.0.1"})]
     page.wait_for_timeout(1500)  # the row of Spine loads on its own
     tour.say("Colliculus finds the questions worth asking in your own AI chats", 3)
 
