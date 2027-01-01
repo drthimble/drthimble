@@ -251,7 +251,7 @@ OLD, NEW, BROKEN = "26l01a00", "26l02a00", "26l03a00"
 @needs_helper
 def test_an_update_from_within_spine_and_its_way_back(tmp_path):
     """Spine's helper, run as Spine runs it, with the real installers: a good update, the command of
-    RESTORE.txt by hand, and an update whose installer fails."""
+    state.json by hand, and an update whose installer fails."""
     machine = Machine(tmp_path)
     local, updates = machine.local, machine.updates
     data = make_data(local)
@@ -277,10 +277,11 @@ def test_an_update_from_within_spine_and_its_way_back(tmp_path):
         for name in HELPERS:
             shutil.copy(SPINE_CHECKOUT / "spine_app" / name, new / name)
         plan = {"version": 1, "from": dict.fromkeys(PARTS, OLD), "to": build, "updates": str(updates),
-                "installer": str(package), "pause": 0.1, "lists": data,
+                "backup": str(updates / f"backup-{build}"), "installer": str(package), "pause": 0.1, "lists": data,
                 "programs": {"spine": str(machine.bin / "spine-app.exe"),
                              "thalamus": str(machine.bin / "thalamus.exe"),
                              "colliculus": str(machine.bin / "colli.exe")}}
+        (new / "RESTORE.html").write_text("<p>help</p>", encoding="utf-8")
         (new / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
         out = machine.run([python, "-I", str(new / HELPERS[0]), "update", str(new / "plan.json")], cwd=tmp_path)
         print(out.stdout, out.stderr, (local / "spine" / "logs" / "update.log").read_text("utf-8", "replace"))
@@ -296,13 +297,13 @@ def test_an_update_from_within_spine_and_its_way_back(tmp_path):
         assert (code, state["status"]) == (0, "updated")
         assert builds() == {NEW}
         assert contents(data) == before
-        assert not (updates / "new").exists() and not (updates / "backup-new").exists()
+        assert not (updates / "new").exists()
+        assert (updates / f"backup-{NEW}" / "RESTORE.html").is_file()
 
         # By hand in a Command Prompt, as printed; /s: only the outer quotes are cmd's own.
         make_data(local, "after the update")
         assert contents(data) != before
-        text = (updates / "backup" / "RESTORE.txt").read_text(encoding="utf-8")
-        command = next(line for line in text.splitlines() if " restore " in line)
+        command = subprocess.list2cmdline(state["restore"])
         out = machine.run(f'cmd.exe /d /s /c "{command}"', cwd=tmp_path)
         assert out.returncode == 0, out.stdout + out.stderr
         assert builds() == {OLD}
@@ -313,7 +314,7 @@ def test_an_update_from_within_spine_and_its_way_back(tmp_path):
         assert "The installer failed" in state["error"]
         assert builds() == {OLD}
         assert contents(data) == before
-        assert not (updates / "new").exists() and not (updates / "backup-new").exists()
+        assert not (updates / "new").exists() and not (updates / f"backup-{BROKEN}").exists()
         assert shortcut.is_file()
     finally:
         shortcut.unlink(missing_ok=True)

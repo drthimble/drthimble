@@ -141,8 +141,7 @@ Colliculus. A change to any of them on their side needs a change here:
   to `release.yml` that touches one of these needs a change there. It compares the builds as text,
   and only a build without `.dev` counts as installed from a release (`DEV_MARK` in `build_zip.py`).
 - **What Spine's update needs of the zip** (`spine_app/update_prepare.py`): the SHA-256 that GitHub
-  names for the asset (without one there is no update) and a size of at most 200 MB (500 MB
-  unpacked); one folder `DrThimble-<build>/` that holds the installer of the system, one wheel and
+  names for the asset (without one there is no update); one folder `DrThimble-<build>/` that holds the installer of the system, one wheel and
   one `<part>-constraints.txt` per app and, on macOS and Windows, both icons of the shortcut.
 - **The kept installer:** after a successful install, `install.sh` and `install.ps1` copy
   themselves, the wheels, the constraints, the icons and `README.txt` to `updates/installer/` in
@@ -155,7 +154,10 @@ Colliculus. A change to any of them on their side needs a change here:
   `updates/installer/` or from the copy of it in a backup. They quit the apps, install all three,
   start Spine at the end and exit with 0 only when that worked. The shortcut's app has only the
   system's short `PATH`, so `install.sh` looks for uv in Homebrew's folders too, rather than
-  fetch a second one.
+  fetch a second one. Spine looks for git and uv in the same places before it begins
+  (`_check_tools`), and wants the same oldest uv: change both together.
+- **Where the backups lie:** `updates/backup-<new build>/` in Spine's instance, each with a
+  `RESTORE.html` that shows the command for the way back. `README.md` names these places.
 - **What the helper calls besides:** `spine-app --quit`, `thal app --quit` and `colli app --quit`
   (rc 0 before it copies data), `spine-app --url` (rc 0 within 60 s of the installer: Spine
   answers) and `--backup-list` of all three (each `build` is the new one). The programs stay where

@@ -154,6 +154,21 @@ terminal; what a start reports is in Spine's log. Installing, updating and remov
 tried on Windows Server 2022 and 2025, not yet on Windows 10 or 11; updating from Spine has not been
 run on Windows yet.
 
+### If an update fails
+
+The former version usually comes back by itself. If it does not, open `RESTORE.html` in your browser
+and run the command it shows in a terminal (Windows: a Command Prompt), with a network connection.
+It lies in the folder of the backup, `updates/backup-<new build>/`, in Spine's instance folder:
+
+- macOS: `~/Library/Application Support/spine/`
+- Windows: `%LOCALAPPDATA%\spine\`
+- Linux: `~/.local/share/spine/` (or `$XDG_DATA_HOME/spine/`)
+
+The command installs the former version with its data and **replaces everything that came after the
+backup**. The last resort: install the former zip from the
+[releases page](https://github.com/drthimble/drthimble/releases) by hand; your data stay. Details:
+[Updating with one click](https://github.com/drthimble/spine/blob/main/docs/update.md#if-the-update-fails).
+
 ## A recommended memory setup
 
 Your agents remember best with three layers, each good at something else:

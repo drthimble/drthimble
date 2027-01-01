@@ -61,8 +61,9 @@ shortcut: start Spine with spine-app.
 Update: when a newer version is published, Spine's overview offers "Update
 Dr.Thimble". It backs up your data, installs the new version and brings the
 former one back when that does not work. The backup holds your keys and lies in
-Spine's instance folder, updates/backup. The first version with this button has
-to be installed by hand.
+Spine's instance folder, updates/backup-<new build>. If the former version does
+not come back by itself, open RESTORE.html there and run its command. The first
+version with this button has to be installed by hand.
 
 By hand, which makes no backup: extract the new zip and run the same script
 again. It updates Spine,
